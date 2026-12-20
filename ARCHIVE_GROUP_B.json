@@ -1,0 +1,154 @@
+{
+  "schema": "nikas-branch-archive-v1",
+  "repository": "NikaSir/outlook-mail-ticker",
+  "created_date": "2026-12-20",
+  "group": "B",
+  "archive_branch": "archive/group-b-2026-12-20",
+  "warning": "Архив исходных Git-коммитов. Не сливать с main. Не удалять без независимого git bundle.",
+  "branches": [
+    {
+      "name": "ci/windows-build-validation-20261207",
+      "sha": "45ee4b1bfd08b48d31e672f7dbf4df30347e252e",
+      "merged_pr": 1,
+      "squash_merge_sha": "f0ab53d8567f523fe210e5e5f11879a102a7aaee"
+    },
+    {
+      "name": "codex/add-mit-license",
+      "sha": "a0319effc292b8c1296d44cdbc02ca4853eaf001",
+      "merged_pr": 14,
+      "squash_merge_sha": "95e13453d3f853311cca30ef4359fa50a7b6e1c7"
+    },
+    {
+      "name": "codex/desktop-ticker-repository-maintenance",
+      "sha": "a665d8e6f97290edcb460e1082ef2045f82e625a",
+      "merged_pr": 10,
+      "squash_merge_sha": "3ee1177adc1c6f4c6331c7e943dfb90600eaa75d"
+    },
+    {
+      "name": "codex/edge-to-edge-two-monitor-ticker",
+      "sha": "3309088d3a8b34f714b8a572b890fee83f17ec4b",
+      "merged_pr": 22,
+      "squash_merge_sha": "e4dcd9fad816777432b012a565b0d94e53a60ff2"
+    },
+    {
+      "name": "codex/fix-mail-sound-fallback",
+      "sha": "3c3a2ea035200c82b15ef4551b0ff6679a939a45",
+      "merged_pr": 24,
+      "squash_merge_sha": "c6bde26a96c7106d667cd350bf3024765dd53ed7"
+    },
+    {
+      "name": "codex/fix-outlook-open-group-menu",
+      "sha": "3abcca44ec2c53cd7782a36983433abb647b687f",
+      "merged_pr": 23,
+      "squash_merge_sha": "cd58d3bd03b84935270e1347376b6e6b604c4920"
+    },
+    {
+      "name": "codex/mail-card-appearance",
+      "sha": "3b06b1b292055ff1769ea8ffa78c7ffcd73b81de",
+      "merged_pr": 17,
+      "squash_merge_sha": "6c70c462dfb69113c442d6ae41b1ed9d9fb8ed5b"
+    },
+    {
+      "name": "codex/nikas-mail-ticker-0.4.17",
+      "sha": "038990a72da2015092388c049070ecfc47e9b9f2",
+      "merged_pr": 16,
+      "squash_merge_sha": "8fab950843350dbf8afdd8960f094113f1aa1a8b"
+    },
+    {
+      "name": "codex/outlook-conversation-docked-pane",
+      "sha": "929beb1f746ff526136a08cb6a384b8a12b55d70",
+      "merged_pr": 30,
+      "squash_merge_sha": "2fd5128f02da2cd37d1bf33c1f16779bb797423d"
+    },
+    {
+      "name": "codex/settings-render-fidelity",
+      "sha": "7ebf7460a664d8d4dafc98583640571a3067e9c1",
+      "merged_pr": 18,
+      "squash_merge_sha": "06a8256d9a916f2c8135e5f5676ca015f1293886"
+    },
+    {
+      "name": "codex/settings-white-header",
+      "sha": "6282edd668bbde6b86bdfe6f80d0abf5933c6897",
+      "merged_pr": 19,
+      "squash_merge_sha": "ab3533477cda62035742ddf2f2307c7d979aefd4"
+    },
+    {
+      "name": "codex/ticker-caption-clicks",
+      "sha": "cb21d53cb5b26dde9bfb3c22887efd31220cea83",
+      "merged_pr": 26,
+      "squash_merge_sha": "19e27c991a25e0f98b93e22b4b7ec21c4e4ae30a"
+    },
+    {
+      "name": "codex/ticker-conversation-tree",
+      "sha": "c5a54c3bc5bea121a7c19d437356f8ba7e40e24c",
+      "merged_pr": 27,
+      "squash_merge_sha": "5a278ea41e330d54518842aec6f9d59a9d795220"
+    },
+    {
+      "name": "codex/ticker-current-times-yellow-header",
+      "sha": "c100fadd7660c7d88958bdb5946fec7e6ab9eb1d",
+      "merged_pr": 21,
+      "squash_merge_sha": "291c0b9e2edd2aef26b28ab6ce091fee94ff2264"
+    },
+    {
+      "name": "codex/ticker-service-ribbon",
+      "sha": "f41315fcadcff5a02c296d1d966759092be277ce",
+      "merged_pr": 28,
+      "squash_merge_sha": "1ecbd7615267d3ae07e6d722480d5a1858e266c7"
+    },
+    {
+      "name": "codex/ticker-windows-ui-acceptance",
+      "sha": "43a4c998b43331a32396c2da87cc2fbd074859e4",
+      "merged_pr": 25,
+      "squash_merge_sha": "75e876a0fcec1c97d4e2013483ee90517c632224"
+    },
+    {
+      "name": "codex/transparent-ribbon-tray-count",
+      "sha": "b8f78bec41f1378dc208ffa2324d8980201b0e4a",
+      "merged_pr": 20,
+      "squash_merge_sha": "c91a8255350aa55ffa79657b2e655d332837c3b7"
+    },
+    {
+      "name": "codex/tray-icon-readability",
+      "sha": "ad4d712fccf3bedb6d9f0c36382503894c9e7477",
+      "merged_pr": 9,
+      "squash_merge_sha": "6a6e9c1a3f936f366e2d670673c296db2cac1210"
+    },
+    {
+      "name": "codex/unify-tray-indicator",
+      "sha": "d9d74c6e631348d207ceae6a263913d90a2f7a4c",
+      "merged_pr": 15,
+      "squash_merge_sha": "f6bac7f0797ed3b0bdb1b39f37204bd944656e0c"
+    },
+    {
+      "name": "feat/envelope-ticker-badge",
+      "sha": "6571d0c59d75935832a10da44e0070dc614148a1",
+      "merged_pr": 3,
+      "squash_merge_sha": "8a3247a6bc55eac6587405d69b77b55c01d3674c"
+    },
+    {
+      "name": "feat/high-contrast-tray-icon",
+      "sha": "4450008347e3d9f7e0b8bf0c90c09f4c7773c9f5",
+      "merged_pr": 2,
+      "squash_merge_sha": "1272f8c5b4b577f19ccede65406290691ec4365a"
+    },
+    {
+      "name": "feat/tray-envelope-pulse",
+      "sha": "08a44ba61a97c30e41986fa45305191c3e4b4277",
+      "merged_pr": 8,
+      "squash_merge_sha": "5848be9ac0727f07af178872d3b7a975a49c04a2"
+    },
+    {
+      "name": "fix/outlook-ticker-audit-0412",
+      "sha": "7075588ec8a2a9251db14d54c0b2754c855084c1",
+      "merged_pr": 7,
+      "squash_merge_sha": "7658d24981ee384d8ec2b3072990743409df1d49"
+    },
+    {
+      "name": "fix/ticker-0.4.12",
+      "sha": "27d2eaa35679932baa2e3a677415ea8cf20e4cf5",
+      "merged_pr": 5,
+      "squash_merge_sha": "0d904a977bbebc1cc5035175bd09fa2a146ccc3d"
+    }
+  ]
+}

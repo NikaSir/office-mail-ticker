@@ -35,7 +35,7 @@ jobs:
           $compiler = Join-Path $sdkFolder 'Roslyn/bincore/csc.dll'
           $rebuild = Join-Path $env:RUNNER_TEMP 'ticker rebuild'
           New-Item -Path $rebuild -ItemType Directory | Out-Null
-          Copy-Item -LiteralPath 'Build.cmd', 'Demo.cmd', 'OutlookMailTicker.exe.config', 'README.txt', 'LICENSE', 'src', 'addin', 'vendor' -Destination $rebuild -Recurse
+          Copy-Item -LiteralPath 'Build.cmd', 'Demo.cmd', 'OfficeMailTicker.exe.config', 'README.txt', 'LICENSE', 'src', 'addin', 'vendor' -Destination $rebuild -Recurse
 
           ./build/Build-Verified.ps1 -CompilerHost $dotnet -CompilerAssembly $compiler -SecondDirectory $rebuild
 
@@ -49,7 +49,7 @@ jobs:
         id: verify
         shell: powershell
         run: |
-          $executable = (Resolve-Path -LiteralPath 'OutlookMailTicker.exe').Path
+          $executable = (Resolve-Path -LiteralPath 'OfficeMailTicker.exe').Path
           $assembly = [Reflection.Assembly]::ReflectionOnlyLoadFrom($executable)
           $identity = $assembly.GetName()
           if ($identity.ProcessorArchitecture -ne [Reflection.ProcessorArchitecture]::Amd64) {
@@ -73,9 +73,9 @@ jobs:
               throw "Missing embedded icon: $icon"
             }
           }
-          $addInPath = (Resolve-Path -LiteralPath 'NikaS.OutlookMailTicker.Addin.dll').Path
+          $addInPath = (Resolve-Path -LiteralPath 'OfficeMailTicker.Addin.dll').Path
           $addIn = [Reflection.AssemblyName]::GetAssemblyName($addInPath)
-          if ($addIn.Name -ne 'NikaS.OutlookMailTicker.Addin' -or
+          if ($addIn.Name -ne 'OfficeMailTicker.Addin' -or
               $addIn.ProcessorArchitecture -ne [Reflection.ProcessorArchitecture]::MSIL) {
             throw 'The Outlook ribbon add-in must be built as AnyCPU.'
           }
@@ -87,7 +87,7 @@ jobs:
               $conversationButton.GetAttribute('size') -cne 'large' -or $conversationButton.GetAttribute('showImage') -cne 'true') {
             throw 'The Outlook conversation command must declare its large ribbon icon.'
           }
-          $oneCSetupPath = (Resolve-Path -LiteralPath 'vendor/one-c-office/NikaS-Outlook-Setup.exe').Path
+          $oneCSetupPath = (Resolve-Path -LiteralPath 'vendor/one-c-office/OfficeLink_Outlook_Setup.exe').Path
           $oneC = (Get-FileHash -LiteralPath $oneCSetupPath -Algorithm SHA256).Hash
           if ($oneC -ne '33893E4344527044BA1253463CD4A2998920D8BEAB73B6C40D116F524950C965') {
             throw 'The bundled Outlook installer must match the verified 1C Office build.'
@@ -135,7 +135,11 @@ jobs:
               $composeButton.ParentNode.ParentNode.GetAttribute('idMso') -cne 'TabNewMailMessage') {
             throw 'The 1C command must stay on the compose ribbon.'
           }
-          "version=$version" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $info = $assembly.GetCustomAttributesData() | Where-Object { $_.AttributeType.FullName -eq "System.Reflection.AssemblyInformationalVersionAttribute" }
+          if ($null -eq $info) { throw "Missing informational version." }
+          $packageVersion = [string]$info.ConstructorArguments[0].Value
+          if ($packageVersion -notmatch ("^" + [regex]::Escape($version) + "(-beta[0-9]+)?$")) { throw "Invalid package version $packageVersion" }
+          "version=$packageVersion" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       # Reflection-only loading holds the EXE open until the verification process exits.
       - name: Package Windows x64 and verify reproducibility
@@ -145,7 +149,7 @@ jobs:
           PACKAGE_VERSION: ${{ steps.verify.outputs.version }}
         run: |
           $rebuild = Join-Path $env:RUNNER_TEMP 'ticker rebuild'
-          $archive = "Outlook_Mail_Ticker_${env:PACKAGE_VERSION}_Windows_x64.zip"
+          $archive = "OfficeMailTicker_${env:PACKAGE_VERSION}_win-x64.zip"
           $rebuiltArchive = Join-Path $rebuild $archive
           $archivePath = Join-Path $PWD.Path $archive
           # ZIP timestamps store wall time without a time zone. Published builds use Moscow time.
@@ -166,9 +170,9 @@ jobs:
           }
           finally { $zip.Dispose() }
 
-          $exeHash = (Get-FileHash -LiteralPath 'OutlookMailTicker.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          $exeHash = (Get-FileHash -LiteralPath 'OfficeMailTicker.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          $rebuiltExe = Join-Path $rebuild 'OutlookMailTicker.exe'
+          $rebuiltExe = Join-Path $rebuild 'OfficeMailTicker.exe'
           if ($exeHash -ne (Get-FileHash -LiteralPath $rebuiltExe -Algorithm SHA256).Hash -or
               $archiveHash -ne (Get-FileHash -LiteralPath $rebuiltArchive -Algorithm SHA256).Hash) {
             throw 'The Windows x64 EXE or ZIP differs between the two builds.'
@@ -181,7 +185,7 @@ jobs:
             'Both EXE and ZIP matched across two builds in separate directories using the same build integrity key.'
             ''
             ('- ZIP entry time: {0:yyyy-MM-dd HH:mm:ss zzz}' -f $buildTimestamp)
-            ('- `OutlookMailTicker.exe` SHA-256 `{0}`' -f $exeHash)
+            ('- `OfficeMailTicker.exe` SHA-256 `{0}`' -f $exeHash)
             ('- `{0}` SHA-256 `{1}`' -f $archive, $archiveHash)
           ) | Out-File -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
@@ -197,7 +201,7 @@ jobs:
           $smokeSource = (Resolve-Path -LiteralPath 'tests/DemoSmoke.cs').Path
           & $compiler /nologo /target:exe /platform:x64 /codepage:65001 "/out:$smoke" $smokeSource
           if ($LASTEXITCODE -ne 0) { throw 'The demo smoke test failed to compile.' }
-          & $smoke (Join-Path $scratch 'OutlookMailTicker.exe')
+          & $smoke (Join-Path $scratch 'OfficeMailTicker.exe')
           if ($LASTEXITCODE -ne 0) { throw 'The packaged demo failed its smoke test.' }
 
       - name: Upload Windows x64 package
@@ -211,7 +215,7 @@ jobs:
       - name: Upload Windows settings screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Outlook_Mail_Ticker_Settings_Windows_x64
+          name: OfficeMailTicker_Settings_win-x64
           path: ${{ runner.temp }}\ticker-settings-screenshots\*.png
           if-no-files-found: error
           retention-days: 7

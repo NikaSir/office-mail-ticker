@@ -146,8 +146,8 @@ internal static class OutlookPaneProtocolTests
 
     private static void ReadFromPackagedWorker()
     {
-        string path = Path.GetFullPath("OutlookMailTicker.exe");
-        Require(File.Exists(path), "Build OutlookMailTicker.exe before running the native worker test.");
+        string path = Path.GetFullPath("OfficeMailTicker.exe");
+        Require(File.Exists(path), "Build OfficeMailTicker.exe before running the native worker test.");
         string arguments;
         using (Process tests = Process.GetCurrentProcess())
             arguments = OutlookPaneWorker.Switch + " " + tests.Id.ToString(CultureInfo.InvariantCulture);

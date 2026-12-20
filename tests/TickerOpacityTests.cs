@@ -194,7 +194,7 @@ internal static class TickerOpacityTests
     private static void CaptureBuiltRibbon(string directory)
     {
         Directory.CreateDirectory(directory);
-        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OutlookMailTicker.exe"));
+        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OfficeMailTicker.exe"));
         Type windowType = build.GetType(typeof(TickerWindow).FullName, true);
         Type optionsType = build.GetType(typeof(TickerOptions).FullName, true);
         Type messageType = build.GetType(typeof(MailPreview).FullName, true);

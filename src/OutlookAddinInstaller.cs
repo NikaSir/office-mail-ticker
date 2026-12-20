@@ -18,7 +18,9 @@ namespace OutlookMailTicker
         private const string PaneClassId = "{7A3AB40E-9844-4D0A-AB88-EEC48ECB3685}";
         private const string PaneClassName = ProgId + ".OutlookPaneControl";
         private const string ControlCategory = @"Implemented Categories\{40FC6ED4-2438-11CF-A3DB-080036F12502}";
-        private const string DllName = ProgId + ".dll";
+        private const string AssemblyIdentity = "OfficeMailTicker.Addin";
+        private const string DllName = AssemblyIdentity + ".dll";
+        private const string LegacyDllName = ProgId + ".dll";
         private const string OwnerValue = "NikaSOutlookMailTickerOwner";
         private const string ClassPath = @"Software\Classes\CLSID\" + ClassId;
         private const string PaneClassPath = @"Software\Classes\CLSID\" + PaneClassId;
@@ -85,7 +87,7 @@ namespace OutlookMailTicker
                 changing++;
                 using (var key = CreateOwnedKey(user64, AddinPath))
                 {
-                    key.SetValue("FriendlyName", "NikaS — Дерево переписки");
+                    key.SetValue("FriendlyName", "Office Tools — Дерево переписки");
                     key.SetValue("Description", "Показывает дерево переписки выбранного письма в классическом Outlook.");
                     key.SetValue("LoadBehavior", 3, RegistryValueKind.DWord);
                 }
@@ -214,10 +216,14 @@ namespace OutlookMailTicker
                         continue;
                     }
 
-                    string dll = Path.Combine(build, DllName);
-                    FileAttributes? file = ReadAttributes(dll);
-                    if (file.HasValue)
+                    // Both names are owned package files from releases before and after the rename.
+                    // Verify each file against the enclosing hash; never remove an unverified file.
+                    foreach (string filename in new[] { DllName, LegacyDllName })
                     {
+                        string dll = Path.Combine(build, filename);
+                        FileAttributes? file = ReadAttributes(dll);
+                        if (!file.HasValue)
+                            continue;
                         if ((file.Value & (FileAttributes.Directory | unsafeAttributes)) != 0 ||
                             !MatchesHash(dll, hash, sha))
                         {
@@ -267,7 +273,7 @@ namespace OutlookMailTicker
             using (var sha = SHA256.Create())
             {
                 AssemblyName assembly = AssemblyName.GetAssemblyName(input.Name);
-                if (!string.Equals(assembly.Name, ProgId, StringComparison.Ordinal) ||
+                if (!string.Equals(assembly.Name, AssemblyIdentity, StringComparison.Ordinal) ||
                     assembly.Version < MinimumPaneAddinVersion)
                     throw new InvalidOperationException(
                         "Файл надстройки Outlook не соответствует комплекту Ленты. Распакуйте архив целиком.");

@@ -8,7 +8,11 @@ using System.Threading;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: AssemblyVersion("0.4.55.0")]
+[assembly: AssemblyVersion("0.4.56.0")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta001")]
+[assembly: AssemblyTitle("Office Mail Ticker")]
+[assembly: AssemblyProduct("Office Mail Ticker")]
+[assembly: AssemblyCompany("Office Tools")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace OutlookMailTicker

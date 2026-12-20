@@ -1125,7 +1125,7 @@ internal static class SettingsLoadRegressionTests
     {
         Directory.CreateDirectory(directory);
         Application.EnableVisualStyles();
-        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OutlookMailTicker.exe"));
+        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OfficeMailTicker.exe"));
         var fixture = new TickerOptions
         {
             MinAgeMinutes = 15,

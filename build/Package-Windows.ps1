@@ -11,9 +11,9 @@ $stream = [System.IO.File]::Open($ArchivePath, [System.IO.FileMode]::CreateNew)
 try {
     $archive = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create, $true)
     try {
-        foreach ($name in 'OutlookMailTicker.exe', 'OutlookMailTicker.exe.config', 'NikaS.OutlookMailTicker.Addin.dll',
-            'OutlookMailTicker.integrity',
-            'vendor/one-c-office/NikaS-Outlook-Setup.exe', 'Demo.cmd', 'README.txt', 'LICENSE') {
+        foreach ($name in 'OfficeMailTicker.exe', 'OfficeMailTicker.exe.config', 'OfficeMailTicker.Addin.dll',
+            'OfficeMailTicker.integrity',
+            'vendor/one-c-office/OfficeLink_Outlook_Setup.exe', 'Demo.cmd', 'README.txt', 'LICENSE') {
             $entry = $archive.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = $BuildTimestamp
             $inputFile = [System.IO.File]::OpenRead((Join-Path $SourceDirectory $name))

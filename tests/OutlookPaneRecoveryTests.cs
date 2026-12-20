@@ -173,10 +173,10 @@ public static class OutlookPaneRecoveryTests
             Require(Directory.Exists(package), "The signed recovery fixture was not built by tests/Run.ps1.");
             directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
-            foreach (string name in new[] { "OutlookMailTicker.exe", "OutlookMailTicker.exe.config", "OutlookMailTicker.integrity" })
+            foreach (string name in new[] { "OfficeMailTicker.exe", "OfficeMailTicker.exe.config", "OfficeMailTicker.integrity" })
                 File.Copy(Path.Combine(package, name), Path.Combine(directory, name));
-            string executable = Path.Combine(directory, "OutlookMailTicker.exe");
-            var addin = Assembly.LoadFile(Path.Combine(package, "NikaS.OutlookMailTicker.Addin.dll"));
+            string executable = Path.Combine(directory, "OfficeMailTicker.exe");
+            var addin = Assembly.LoadFile(Path.Combine(package, "OfficeMailTicker.Addin.dll"));
             var viewType = addin.GetType("NikaS.OutlookMailTicker.Addin.OutlookPaneControl", true);
             var constructor = viewType.GetConstructor(Internal, null, new[] { typeof(string) }, null);
             View = (UserControl)constructor.Invoke(new object[] { Path.Combine(directory, "settings.ini") });

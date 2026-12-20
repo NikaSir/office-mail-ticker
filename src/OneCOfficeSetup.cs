@@ -14,7 +14,7 @@ namespace OutlookMailTicker
     internal static class OneCOfficeSetup
     {
         // Outlook-only installer based on NikaSir/nikas-1c-office v1.4.1 with the shared ribbon group.
-        private const string InstallerName = "NikaS-Outlook-Setup.exe";
+        private const string InstallerName = "OfficeLink_Outlook_Setup.exe";
         private const string InstallerHash = "33893e4344527044ba1253463cd4a2998920d8beab73b6c40d116f524950c965";
         private const string Caption = "Кнопка 1С для Outlook";
         private static int installing;

@@ -21,7 +21,7 @@ set "framework="
 set "runtimeReference="
 set "src=%~dp0src"
 set "addin=%~dp0addin"
-set "app=%~dp0OutlookMailTicker.exe"
+set "app=%~dp0OfficeMailTicker.exe"
 
 if "%~3"=="" goto compile
 set "compiler=%~3"
@@ -51,7 +51,7 @@ if not exist "%compiler%" goto no_compiler
  "%src%\OutlookPaneProtocol.cs" "%src%\OutlookPaneWorker.cs" "%src%\OutlookPackageTrust.cs"
 if errorlevel 1 goto failed
 "%compiler%" %compilerArguments% /nologo /target:library /platform:anycpu /optimize+ /codepage:65001 ^
- /out:"%~dp0NikaS.OutlookMailTicker.Addin.dll" %runtimeReference% ^
+ /out:"%~dp0OfficeMailTicker.Addin.dll" %runtimeReference% ^
  /resource:"%packageKey%",OutlookMailTicker.PackagePublicKey ^
  /reference:"%framework%System.dll" /reference:"%framework%System.Core.dll" ^
  /reference:"%framework%System.Drawing.dll" /reference:"%framework%System.Windows.Forms.dll" ^
@@ -61,7 +61,7 @@ if errorlevel 1 goto failed
  "%src%\SettingsFile.cs" "%src%\ConversationFields.cs" "%src%\ConversationMeeting.cs" ^
  "%src%\OutlookPackageTrust.cs"
 if errorlevel 1 goto failed
-echo Built OutlookMailTicker.exe and the Outlook ribbon add-in
+echo Built OfficeMailTicker.exe and the Outlook ribbon add-in
 exit /b 0
 
 :no_public_key
@@ -77,5 +77,5 @@ echo The .NET Framework 4.8 reference assemblies were not found.
 exit /b 1
 
 :failed
-echo Could not build OutlookMailTicker.exe. Exit the ticker before rebuilding.
+echo Could not build OfficeMailTicker.exe. Exit the ticker before rebuilding.
 exit /b 1

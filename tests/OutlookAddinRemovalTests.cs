@@ -15,7 +15,8 @@ internal static class OutlookAddinRemovalTests
     private const string AddinPath = AddinsPath + AddinName;
     private const string SettingsPath = @"Software\NikaS\OutlookMailTicker\OutlookAddin";
     private const string LayoutPath = @"Software\NikaS\OutlookMailTicker\ConversationPane";
-    private const string DllName = AddinName + ".dll";
+    private const string DllName = "OfficeMailTicker.Addin.dll";
+    private const string LegacyDllName = AddinName + ".dll";
 
     internal static void Run()
     {
@@ -79,6 +80,8 @@ internal static class OutlookAddinRemovalTests
         {
             string clean = Build(root, new byte[] { 1, 2, 3 });
             string mixed = Build(root, new byte[] { 4, 5, 6 });
+            string legacy = Build(root, new byte[] { 10, 11, 12 });
+            File.Move(Path.Combine(legacy, DllName), Path.Combine(legacy, LegacyDllName));
             string personal = Path.Combine(mixed, "notes.txt");
             File.WriteAllText(personal, "Keep this file");
 
@@ -89,7 +92,7 @@ internal static class OutlookAddinRemovalTests
             try { OutlookAddinInstaller.RemoveDeployedFiles(root); }
             catch (IOException) { reported = true; }
             Require(reported && File.Exists(changedDll), "A DLL with a mismatched hash must be preserved and reported.");
-            Require(!Directory.Exists(clean) && !File.Exists(Path.Combine(mixed, DllName)) && File.Exists(personal),
+            Require(!Directory.Exists(clean) && !Directory.Exists(legacy) && !File.Exists(Path.Combine(mixed, DllName)) && File.Exists(personal),
                 "Only verified product files and empty build directories should be removed.");
 
             File.Delete(changedDll);

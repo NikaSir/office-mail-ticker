@@ -18,8 +18,8 @@ namespace OutlookMailTicker
 
     internal static class OutlookPackageTrust
     {
-        private const string TickerName = "OutlookMailTicker.exe";
-        private const string ManifestName = "OutlookMailTicker.integrity";
+        private const string TickerName = "OfficeMailTicker.exe";
+        private const string ManifestName = "OfficeMailTicker.integrity";
         private const string PublicKeyResource = "OutlookMailTicker.PackagePublicKey";
         private const int HashSize = 32;
         private const int SignatureSize = 384;

@@ -13,7 +13,7 @@ public static class OutlookPaneNavigationTests
 
     internal static void Run()
     {
-        var assembly = Assembly.LoadFrom(Path.GetFullPath("NikaS.OutlookMailTicker.Addin.dll"));
+        var assembly = Assembly.LoadFrom(Path.GetFullPath("OfficeMailTicker.Addin.dll"));
         var controller = assembly.GetType("NikaS.OutlookMailTicker.Addin.OutlookPaneController", true);
         MethodInfo select = controller.GetMethod("TrySelectMailInExplorer",
             BindingFlags.Static | BindingFlags.NonPublic);

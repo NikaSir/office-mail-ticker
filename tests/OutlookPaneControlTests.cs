@@ -29,7 +29,7 @@ internal static class OutlookPaneControlTests
 
     private static void CheckPane(string options)
     {
-        var assembly = Assembly.LoadFrom(Path.GetFullPath("NikaS.OutlookMailTicker.Addin.dll"));
+        var assembly = Assembly.LoadFrom(Path.GetFullPath("OfficeMailTicker.Addin.dll"));
         CheckUnverifiedLaunches(assembly);
         CheckStoredPaneLayout(assembly);
         var controlType = assembly.GetType("NikaS.OutlookMailTicker.Addin.OutlookPaneControl", true);
@@ -128,7 +128,7 @@ internal static class OutlookPaneControlTests
 
     private static void CheckUnverifiedLaunches(Assembly assembly)
     {
-        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "OutlookMailTicker.exe");
+        string missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "OfficeMailTicker.exe");
         Type connect = assembly.GetType("NikaS.OutlookMailTicker.Addin.Connect", true);
         MethodInfo fallback = connect.GetMethod("StartTicker", BindingFlags.NonPublic | BindingFlags.Static);
         string message;

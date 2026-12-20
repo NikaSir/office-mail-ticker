@@ -12,7 +12,7 @@ try {
     $sources = (Get-ChildItem -LiteralPath (Join-Path $projectRoot 'src') -Filter '*.cs').FullName
     $tests = (Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*Tests.cs').FullName
     $manifest = Join-Path $projectRoot 'src/Ticker.manifest'
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'OutlookMailTicker.exe.config') -Destination "$testExecutable.config"
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'OfficeMailTicker.exe.config') -Destination "$testExecutable.config"
     $arguments = @(
         '/nologo', '/target:exe', '/platform:x64', '/codepage:65001', '/main:RegressionTests',
         "/win32manifest:$manifest",
@@ -34,8 +34,8 @@ try {
         Write-PackagePublicKey $publicKeyPath $fixtureKey
         & (Join-Path $fixture 'Build.cmd') --compile $publicKeyPath
         if ($LASTEXITCODE -ne 0) { throw "Recovery fixture failed to compile ($LASTEXITCODE)." }
-        Copy-Item -LiteralPath $testExecutable -Destination (Join-Path $fixture 'OutlookMailTicker.exe') -Force
-        Copy-Item -LiteralPath "$testExecutable.config" -Destination (Join-Path $fixture 'OutlookMailTicker.exe.config')
+        Copy-Item -LiteralPath $testExecutable -Destination (Join-Path $fixture 'OfficeMailTicker.exe') -Force
+        Copy-Item -LiteralPath "$testExecutable.config" -Destination (Join-Path $fixture 'OfficeMailTicker.exe.config')
         Write-PackageIntegrity $fixture $fixtureKey
     }
     finally { $fixtureKey.Dispose() }

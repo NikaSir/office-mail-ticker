@@ -13,7 +13,7 @@ function Write-PackageIntegrity([string]$directory, [System.Security.Cryptograph
     $offset = $header.Length
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     try {
-        foreach ($name in 'OutlookMailTicker.exe', 'NikaS.OutlookMailTicker.Addin.dll', 'OutlookMailTicker.exe.config') {
+        foreach ($name in 'OfficeMailTicker.exe', 'OfficeMailTicker.Addin.dll', 'OfficeMailTicker.exe.config') {
             $contents = [IO.File]::OpenRead((Join-Path $directory $name))
             try { $digest = $sha256.ComputeHash($contents) }
             finally { $contents.Dispose() }
@@ -25,5 +25,5 @@ function Write-PackageIntegrity([string]$directory, [System.Security.Cryptograph
 
     $signature = $key.SignData($body, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
         [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-    [IO.File]::WriteAllBytes((Join-Path $directory 'OutlookMailTicker.integrity'), [byte[]]($body + $signature))
+    [IO.File]::WriteAllBytes((Join-Path $directory 'OfficeMailTicker.integrity'), [byte[]]($body + $signature))
 }

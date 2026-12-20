@@ -5,10 +5,10 @@ using System.Reflection;
 internal static class OutlookPackageTrustTests
 {
     private const BindingFlags Internal = BindingFlags.NonPublic;
-    private const string Exe = "OutlookMailTicker.exe";
-    private const string Dll = "NikaS.OutlookMailTicker.Addin.dll";
+    private const string Exe = "OfficeMailTicker.exe";
+    private const string Dll = "OfficeMailTicker.Addin.dll";
     private const string Config = Exe + ".config";
-    private const string Manifest = "OutlookMailTicker.integrity";
+    private const string Manifest = "OfficeMailTicker.integrity";
 
     internal static void Run()
     {

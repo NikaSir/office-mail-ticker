@@ -335,7 +335,7 @@ internal static class UnreadColorTests
     private static void CaptureUnreadScreenshots(string directory, MailPreview[] messages)
     {
         Directory.CreateDirectory(directory);
-        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OutlookMailTicker.exe"));
+        Assembly build = Assembly.LoadFrom(Path.GetFullPath("OfficeMailTicker.exe"));
         Type windowType = build.GetType(typeof(UnreadWindow).FullName, true);
         Type themeType = build.GetType(typeof(TickerTheme).FullName, true);
         Type mailType = build.GetType(typeof(MailPreview).FullName, true);

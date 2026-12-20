@@ -9,7 +9,9 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using OutlookMailTicker;
 
-[assembly: AssemblyTitle("NikaS.OutlookMailTicker.Addin")]
+[assembly: AssemblyTitle("Office Mail Ticker Conversation Add-in")]
+[assembly: AssemblyProduct("Office Mail Ticker")]
+[assembly: AssemblyCompany("Office Tools")]
 [assembly: AssemblyVersion("1.0.10.0")]
 [assembly: ComVisible(false)]
 

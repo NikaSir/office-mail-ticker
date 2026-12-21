@@ -22,6 +22,9 @@ internal static class RegressionTests
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        Run("Conversation is disabled by default; opt-in gates UI and installer", ExperimentalConversationTests.Run);
+        // Existing conversation-specific fixtures explicitly run in tester mode.
+        Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, "1");
         Run("Sender exclusions and validation", SenderExclusions);
         Run("Deleted folders and stores during a partial read", MissingFoldersAndStores);
         Run("Unreadable branch and verified sibling", UnreadableBranch);

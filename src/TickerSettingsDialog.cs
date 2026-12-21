@@ -537,11 +537,21 @@ namespace OutlookMailTicker
                 moveFieldUp, moveFieldDown, tips, "Папка отображается последней.");
             ordering.Controls.Add(columns, 0, 0);
             ordering.Controls.Add(fields, 1, 0);
+            bool experimental = ExperimentalConversation.IsEnabled;
+            if (!experimental)
+            {
+                fields.Visible = false;
+                ordering.SetCellPosition(fields, new TableLayoutPanelCellPosition(0, 1));
+                ordering.SetColumnSpan(columns, 2);
+            }
             AddWideRow(table, ordering);
 
             TabPage page = MakePage("Письма", table);
-            page.SizeChanged += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
-            page.DpiChangedAfterParent += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
+            if (experimental)
+            {
+                page.SizeChanged += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
+                page.DpiChangedAfterParent += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
+            }
             return page;
         }
 
@@ -1351,7 +1361,9 @@ namespace OutlookMailTicker
             installConversationButton.AccessibleDescription = "Устанавливает кнопку и панель дерева переписки в классическом Outlook.";
             removeConversationButton.AccessibleDescription = "Удаляет кнопку и панель дерева переписки из классического Outlook.";
             installOneCButton.AccessibleDescription = "Устанавливает кнопку «Вставить ссылку 1С» в классическом Outlook x64.";
-            installConversationButton.Enabled = removeConversationButton.Enabled = installOneCButton.Enabled = !demo;
+            installConversationButton.Enabled = !demo && ExperimentalConversation.IsEnabled;
+            removeConversationButton.Enabled = installOneCButton.Enabled = !demo;
+            installConversationButton.Visible = ExperimentalConversation.IsEnabled;
             installConversationButton.Click += InstallConversationButton;
             removeConversationButton.Click += RemoveConversationButton;
             installOneCButton.Click += delegate { OneCOfficeSetup.Install(this); };

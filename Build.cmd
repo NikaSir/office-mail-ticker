@@ -41,7 +41,7 @@ if not exist "%compiler%" goto no_compiler
  %runtimeReference% /reference:"%framework%System.dll" /reference:"%framework%System.Core.dll" ^
  /reference:"%framework%System.Drawing.dll" /reference:"%framework%System.Windows.Forms.dll" ^
  /reference:"%framework%Microsoft.CSharp.dll" ^
- "%src%\Ticker.cs" "%src%\TickerWindow.cs" "%src%\TickerLayout.cs" "%src%\DialogPlacement.cs" ^
+ "%src%\ExperimentalConversation.cs" "%src%\Ticker.cs" "%src%\TickerWindow.cs" "%src%\TickerLayout.cs" "%src%\DialogPlacement.cs" ^
  "%src%\LayeredSurface.cs" "%src%\MailMarquee.cs" "%src%\OutlookReader.cs" ^
  "%src%\SettingsFile.cs" "%src%\ConversationFields.cs" "%src%\ConversationMeeting.cs" "%src%\TickerOptions.cs" "%src%\MailNotificationSound.cs" "%src%\TickerSettingsDialog.cs" "%src%\NikaSWindow.cs" ^
  "%src%\NikaSSettingsControls.cs" "%src%\NikaSSettingsTabs.cs" "%src%\UnreadWindow.cs" "%src%\ConversationWindow.cs" ^
@@ -59,7 +59,7 @@ if errorlevel 1 goto failed
  "%addin%\OutlookPaneController.cs" "%addin%\OutlookConversationPane.cs" ^
  "%addin%\OutlookPaneWorkerClient.cs" "%src%\OutlookPaneProtocol.cs" ^
  "%src%\SettingsFile.cs" "%src%\ConversationFields.cs" "%src%\ConversationMeeting.cs" ^
- "%src%\OutlookPackageTrust.cs"
+ "%src%\OutlookPackageTrust.cs" "%src%\ExperimentalConversation.cs"
 if errorlevel 1 goto failed
 echo Built OfficeMailTicker.exe and the Outlook ribbon add-in
 exit /b 0

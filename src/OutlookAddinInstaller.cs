@@ -32,6 +32,8 @@ namespace OutlookMailTicker
 
         internal static void Install(string executablePath)
         {
+            if (!ExperimentalConversation.IsEnabled)
+                throw new InvalidOperationException("Дерево переписки доступно только в экспериментальном режиме.");
             WithRegistrationLock(() => InstallCore(executablePath));
         }
 

@@ -2,7 +2,7 @@
 
 Бегущая строка непрочитанных писем для классического Outlook и Windows 10 или 11 x64. Щелчок по карточке открывает письмо. Плашка и список учитывают исключённые папки и адреса.
 
-- [Скачать опубликованную сборку Windows x64](https://github.com/NikaSir/outlook-mail-ticker/releases/latest)
+- [Скачать опубликованную сборку Windows x64](https://github.com/NikaSir/office-mail-ticker/releases/latest)
 - [Установка и настройка](README.txt)
 - [История версий](CHANGELOG.md)
 - [Сборка и выпуск](docs/RELEASES.md)

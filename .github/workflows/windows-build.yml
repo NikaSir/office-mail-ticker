@@ -196,6 +196,11 @@ jobs:
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP 'ticker demo smoke'
           Expand-Archive -LiteralPath $env:PACKAGE_ARCHIVE -DestinationPath $scratch
+          $packagedLicense = Join-Path $scratch 'LICENSE'
+          if (!(Test-Path -LiteralPath $packagedLicense -PathType Leaf) -or (Get-Item -LiteralPath $packagedLicense).Length -eq 0 -or
+              (Get-FileHash -LiteralPath $packagedLicense -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath 'LICENSE' -Algorithm SHA256).Hash) {
+            throw 'The packaged MIT license is missing, empty, or differs from the repository.'
+          }
           $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $smoke = Join-Path $scratch 'TickerDemoSmoke.exe'
           $smokeSource = (Resolve-Path -LiteralPath 'tests/DemoSmoke.cs').Path

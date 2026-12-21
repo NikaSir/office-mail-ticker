@@ -200,6 +200,7 @@ jobs:
         shell: powershell
         env:
           PACKAGE_ARCHIVE: ${{ steps.package.outputs.archive }}
+          TICKER_CI_EXTENSION_SMOKE: '1'
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP 'ticker demo smoke'
           Expand-Archive -LiteralPath $env:PACKAGE_ARCHIVE -DestinationPath $scratch

@@ -274,9 +274,9 @@ namespace OutlookMailTicker
                     RegistryRegistration.Capture(user32, PaneClassPath),
                     RegistryRegistration.Capture(user64, SettingsPath)
                 };
+                RequireClosed();
                 try
                 {
-                    RequireClosed();
                     if (!RemoveRegistrations(user64, user32))
                         throw new InvalidOperationException("Чужая регистрация оставлена на месте.");
                     RequireClosed();

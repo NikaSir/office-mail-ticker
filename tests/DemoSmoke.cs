@@ -23,6 +23,7 @@ internal static class DemoSmoke
     {
         try
         {
+            if (args.Length == 1 && args[0] == "--ci-idle") { System.Threading.Thread.Sleep(30000); return 0; }
             Require(args.Length == 1, "Expected the path of the unpacked executable.");
             Require(SetThreadDpiAwarenessContext(new IntPtr(-4)) != IntPtr.Zero,
                 "The smoke test could not read physical window coordinates.");
@@ -61,6 +62,9 @@ internal static class DemoSmoke
                 VerifyControl(executable, "--conversation-extension remove", 24);
             }
             finally { File.WriteAllBytes(manifest, bytes); }
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
+                Environment.GetEnvironmentVariable("TICKER_CI_EXTENSION_SMOKE") == "1")
+                VerifyRegistrationLifecycle(executable);
             VerifyDisabledCommand(executable, "--outlook-conversation 00 00");
             VerifyDisabledCommand(executable, "--outlook-tree-pane");
             RunDemo(executable, null, false);
@@ -79,14 +83,54 @@ internal static class DemoSmoke
         }
     }
 
-    private static void VerifyControl(string executable, string arguments, int expected)
+    private static void VerifyRegistrationLifecycle(string executable)
+    {
+        const string prefix = "--conversation-extension ";
+        VerifyControl(executable, prefix + "status", 20);
+        string scratch = Path.Combine(Path.GetTempPath(), "ticker-control-smoke-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            foreach (string name in new[] { "OUTLOOK.exe", "OfficeMailTicker.exe" })
+            {
+                string helper = Path.Combine(scratch, name);
+                File.Copy(typeof(DemoSmoke).Assembly.Location, helper);
+                using (var running = Process.Start(new ProcessStartInfo(helper, "--ci-idle") { UseShellExecute = false }))
+                {
+                    try
+                    {
+                        VerifyControl(executable, prefix + "enable", 25, name != "OUTLOOK.exe");
+                        VerifyControl(executable, prefix + "remove", 25, name != "OUTLOOK.exe");
+                        VerifyControl(executable, prefix + "status", 20, name != "OUTLOOK.exe");
+                    }
+                    finally { if (!running.HasExited) { running.Kill(); running.WaitForExit(); } }
+                }
+            }
+            try
+            {
+                VerifyControl(executable, prefix + "enable", 0);
+                VerifyControl(executable, prefix + "status", 21);
+                VerifyControl(executable, prefix + "enable", 0);
+                VerifyControl(executable, prefix + "status", 21);
+            }
+            finally
+            {
+                VerifyControl(executable, prefix + "remove", 0);
+                VerifyControl(executable, prefix + "status", 20);
+                VerifyControl(executable, prefix + "remove", 0);
+            }
+        }
+        finally { Directory.Delete(scratch, true); }
+    }
+
+    private static void VerifyControl(string executable, string arguments, int expected, bool outlookStopped = true)
     {
         using (var process = Process.Start(new ProcessStartInfo(executable, arguments) {
             WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false }))
         {
             Require(process.WaitForExit(ExitTimeoutMilliseconds) && process.ExitCode == expected,
                 "Unexpected control command result: " + arguments);
-            Require(OutlookIsStopped(), "Control command started Outlook.");
+            Require(OutlookIsStopped() == outlookStopped, "Control command changed Outlook process state.");
         }
     }
 

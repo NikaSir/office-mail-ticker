@@ -81,7 +81,13 @@ jobs:
           }
           $addInAssembly = [Reflection.Assembly]::LoadFile($addInPath)
           $ribbonAddIn = [Activator]::CreateInstance($addInAssembly.GetType('NikaS.OutlookMailTicker.Addin.Connect', $true))
+          $env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION = '0'
+          if ($ribbonAddIn.GetCustomUI('Microsoft.Outlook.Explorer')) {
+            throw 'The experimental Outlook ribbon must be absent in normal mode.'
+          }
+          $env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION = '1'
           $ribbonXml = [xml]($ribbonAddIn.GetCustomUI('Microsoft.Outlook.Explorer'))
+          Remove-Item Env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION
           $conversationButton = $ribbonXml.SelectSingleNode('//*[@id="NikaSTickerConversation"]')
           if ($null -eq $conversationButton -or $conversationButton.GetAttribute('imageMso') -cne 'ArrangeByConversation' -or
               $conversationButton.GetAttribute('size') -cne 'large' -or $conversationButton.GetAttribute('showImage') -cne 'true') {

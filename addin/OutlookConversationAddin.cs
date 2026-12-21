@@ -135,7 +135,7 @@ namespace NikaS.OutlookMailTicker.Addin
 
         public string GetCustomUI(string ribbonId)
         {
-            if (ribbonId != "Microsoft.Outlook.Explorer")
+            if (!ExperimentalConversation.IsEnabled || ribbonId != "Microsoft.Outlook.Explorer")
                 return null;
 
             // The NikaS.OfficeLinks add-in uses the same qualified group on Outlook's Mail tab.
@@ -150,7 +150,7 @@ namespace NikaS.OutlookMailTicker.Addin
 
         public void ShowConversation(object control)
         {
-            if (opening || shuttingDown)
+            if (!ExperimentalConversation.IsEnabled || opening || shuttingDown)
                 return;
 
             opening = true;

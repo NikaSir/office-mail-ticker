@@ -177,6 +177,7 @@ namespace OutlookMailTicker
             conversationButton = new NikaSSettingsButton
             {
                 Text = "Показать в дереве переписки",
+                Visible = ExperimentalConversation.IsEnabled,
                 AutoSize = true,
                 MinimumSize = new Size(0, 36),
                 Enabled = false,
@@ -186,7 +187,7 @@ namespace OutlookMailTicker
             conversationButton.Click += delegate
             {
                 MailPreview mail = MessageAt(messages, SelectedIndex());
-                if (mail != null && ConversationRequested != null)
+                if (ExperimentalConversation.IsEnabled && mail != null && ConversationRequested != null)
                     ConversationRequested(mail);
             };
             closeButton.TabIndex = 2;
@@ -482,7 +483,7 @@ namespace OutlookMailTicker
             if (openButton != null)
                 openButton.Enabled = !demo && selected;
             if (conversationButton != null)
-                conversationButton.Enabled = selected;
+                conversationButton.Enabled = ExperimentalConversation.IsEnabled && selected;
         }
 
         private int SelectedIndex()

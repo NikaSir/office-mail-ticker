@@ -25,8 +25,8 @@ namespace OutlookMailTicker
             if (args.Length > 0 && string.Equals(args[0], OutlookPaneWorker.Switch, StringComparison.OrdinalIgnoreCase))
             {
                 int hostProcessId = 0;
-                if (args.Length == 1 || (args.Length == 2 && int.TryParse(args[1], NumberStyles.None,
-                    CultureInfo.InvariantCulture, out hostProcessId) && hostProcessId > 0))
+                if (ExperimentalConversation.IsEnabled && (args.Length == 1 || (args.Length == 2 && int.TryParse(args[1], NumberStyles.None,
+                    CultureInfo.InvariantCulture, out hostProcessId) && hostProcessId > 0)))
                     OutlookPaneWorker.Run(hostProcessId);
                 return;
             }
@@ -37,6 +37,8 @@ namespace OutlookMailTicker
             bool demo = args.Length == 1 && string.Equals(args[0], "--demo", StringComparison.OrdinalIgnoreCase);
             bool conversationRequest = args.Length > 0 &&
                 string.Equals(args[0], OutlookConversationCommand.Switch, StringComparison.OrdinalIgnoreCase);
+            if (conversationRequest && !ExperimentalConversation.IsEnabled)
+                return;
             MailPreview selected = conversationRequest ? OutlookConversationCommand.Parse(args) : null;
             if (conversationRequest && selected == null)
             {
@@ -58,7 +60,7 @@ namespace OutlookMailTicker
                 }
 
                 using (var ticker = new TickerContext(demo))
-                using (var command = demo ? null : new OutlookConversationCommand(ticker.OpenConversationFromOutlook))
+                using (var command = demo || !ExperimentalConversation.IsEnabled ? null : new OutlookConversationCommand(ticker.OpenConversationFromOutlook))
                 {
                     if (selected != null)
                         ticker.OpenConversationFromOutlook(selected);
@@ -995,7 +997,7 @@ namespace OutlookMailTicker
 
         private void ShowConversation(MailPreview mail)
         {
-            if (exiting || settingsError != null || mail == null)
+            if (!ExperimentalConversation.IsEnabled || exiting || settingsError != null || mail == null)
                 return;
 
             if (conversationCancellation != null)

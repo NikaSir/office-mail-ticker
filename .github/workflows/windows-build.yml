@@ -81,13 +81,13 @@ jobs:
           }
           $addInAssembly = [Reflection.Assembly]::LoadFile($addInPath)
           $ribbonAddIn = [Activator]::CreateInstance($addInAssembly.GetType('NikaS.OutlookMailTicker.Addin.Connect', $true))
-          $env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION = '0'
+          $env:OFFICE_MAIL_TICKER_TEST_CONVERSATION = '0'
           if ($ribbonAddIn.GetCustomUI('Microsoft.Outlook.Explorer')) {
             throw 'The experimental Outlook ribbon must be absent in normal mode.'
           }
-          $env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION = '1'
+          $env:OFFICE_MAIL_TICKER_TEST_CONVERSATION = '1'
           $ribbonXml = [xml]($ribbonAddIn.GetCustomUI('Microsoft.Outlook.Explorer'))
-          Remove-Item Env:OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION
+          Remove-Item Env:OFFICE_MAIL_TICKER_TEST_CONVERSATION
           $conversationButton = $ribbonXml.SelectSingleNode('//*[@id="NikaSTickerConversation"]')
           if ($null -eq $conversationButton -or $conversationButton.GetAttribute('imageMso') -cne 'ArrangeByConversation' -or
               $conversationButton.GetAttribute('size') -cne 'large' -or $conversationButton.GetAttribute('showImage') -cne 'true') {
@@ -192,6 +192,7 @@ jobs:
             ''
             ('- ZIP entry time: {0:yyyy-MM-dd HH:mm:ss zzz}' -f $buildTimestamp)
             ('- `OfficeMailTicker.exe` SHA-256 `{0}`' -f $exeHash)
+            ('- `OfficeMailTicker.integrity` SHA-256 (Launcher approval) `{0}`' -f (Get-FileHash -LiteralPath 'OfficeMailTicker.integrity' -Algorithm SHA256).Hash.ToLowerInvariant())
             ('- `{0}` SHA-256 `{1}`' -f $archive, $archiveHash)
           ) | Out-File -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 

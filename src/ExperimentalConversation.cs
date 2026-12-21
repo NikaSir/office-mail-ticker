@@ -1,12 +1,19 @@
 using System;
 using System.Security;
+using Microsoft.Win32;
 
 namespace OutlookMailTicker
 {
-    // Explicit tester opt-in. This feature switch is not an authorization boundary.
+    // Test-only process override. The old user-wide environment flag is deliberately ignored.
+    // The persistent opt-in is written only by the explicit extension enable operation.
     internal static class ExperimentalConversation
     {
-        internal const string Variable = "OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION";
+        internal const string Variable = "OFFICE_MAIL_TICKER_TEST_CONVERSATION";
+        internal const string SettingsPath = @"Software\NikaS\OutlookMailTicker\OutlookAddin";
+        internal const string AddinPath = @"Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin";
+        internal const string OwnerValue = "NikaSOutlookMailTickerOwner";
+        internal const string OwnerId = "{18BB805B-78F9-46FB-81B9-B52BF73BDA16}";
+        internal const string EnabledValue = "LauncherExperimentEnabled";
 
         internal static bool IsEnabled
         {
@@ -15,13 +22,28 @@ namespace OutlookMailTicker
                 try
                 {
                     string value = Environment.GetEnvironmentVariable(Variable);
-                    if (value == null)
-                        value = Environment.GetEnvironmentVariable(Variable, EnvironmentVariableTarget.User);
-                    return Allows(value);
+                    if (value != null)
+                        return Allows(value);
+                    using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                        return RegisteredOptIn(user);
                 }
                 catch (SecurityException) { return false; }
                 catch (UnauthorizedAccessException) { return false; }
+                catch (System.IO.IOException) { return false; }
             }
+        }
+
+        internal static bool RegisteredOptIn(RegistryKey user)
+        {
+            using (var settings = user.OpenSubKey(SettingsPath))
+            using (var addin = user.OpenSubKey(AddinPath))
+                return Owned(settings) && Owned(addin) &&
+                    Equals(settings.GetValue(EnabledValue), 1) && Equals(addin.GetValue("LoadBehavior"), 3);
+        }
+
+        private static bool Owned(RegistryKey key)
+        {
+            return key != null && string.Equals(key.GetValue(OwnerValue) as string, OwnerId, StringComparison.Ordinal);
         }
 
         internal static bool Allows(string value)

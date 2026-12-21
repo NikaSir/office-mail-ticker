@@ -12,7 +12,7 @@ using OutlookMailTicker;
 [assembly: AssemblyTitle("Office Mail Ticker Conversation Add-in")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
-[assembly: AssemblyVersion("1.0.10.0")]
+[assembly: AssemblyVersion("1.0.11.0")]
 [assembly: ComVisible(false)]
 
 namespace NikaS.OutlookMailTicker.Addin
@@ -201,7 +201,7 @@ namespace NikaS.OutlookMailTicker.Addin
             }
             catch (FileNotFoundException)
             {
-                Notify("Установите кнопку «Дерево переписки» из настроек распакованной Ленты Outlook.");
+                Notify("Установите кнопку «Дерево переписки» через Office Launcher → Расширения.");
             }
             catch (Exception error)
             {

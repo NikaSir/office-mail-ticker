@@ -48,6 +48,19 @@ internal static class DemoSmoke
         byte[][] previousPlacements = Array.ConvertAll(placements, path => File.Exists(path) ? File.ReadAllBytes(path) : null);
         try
         {
+            VerifyControl(executable, "--conversation-extension status", 20);
+            VerifyControl(executable, "--conversation-extension invalid", 26);
+            string manifest = Path.Combine(Path.GetDirectoryName(executable), "OfficeMailTicker.integrity");
+            byte[] bytes = File.ReadAllBytes(manifest);
+            try
+            {
+                byte[] damaged = (byte[])bytes.Clone(); damaged[8] ^= 1;
+                File.WriteAllBytes(manifest, damaged);
+                VerifyControl(executable, "--conversation-extension status", 24);
+                VerifyControl(executable, "--conversation-extension enable", 24);
+                VerifyControl(executable, "--conversation-extension remove", 24);
+            }
+            finally { File.WriteAllBytes(manifest, bytes); }
             VerifyDisabledCommand(executable, "--outlook-conversation 00 00");
             VerifyDisabledCommand(executable, "--outlook-tree-pane");
             RunDemo(executable, null, false);
@@ -66,6 +79,17 @@ internal static class DemoSmoke
         }
     }
 
+    private static void VerifyControl(string executable, string arguments, int expected)
+    {
+        using (var process = Process.Start(new ProcessStartInfo(executable, arguments) {
+            WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false }))
+        {
+            Require(process.WaitForExit(ExitTimeoutMilliseconds) && process.ExitCode == expected,
+                "Unexpected control command result: " + arguments);
+            Require(OutlookIsStopped(), "Control command started Outlook.");
+        }
+    }
+
     private static void VerifyDisabledCommand(string executable, string arguments)
     {
         var launch = new ProcessStartInfo(executable, arguments)
@@ -73,7 +97,7 @@ internal static class DemoSmoke
             WorkingDirectory = Path.GetDirectoryName(executable),
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
         };
-        launch.EnvironmentVariables["OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION"] = "0";
+        launch.EnvironmentVariables["OFFICE_MAIL_TICKER_TEST_CONVERSATION"] = "0";
         using (Process process = Process.Start(launch))
         {
             try
@@ -100,7 +124,7 @@ internal static class DemoSmoke
             WorkingDirectory = Path.GetDirectoryName(executable),
             UseShellExecute = false
         };
-        launch.EnvironmentVariables["OFFICE_MAIL_TICKER_EXPERIMENTAL_CONVERSATION"] = experimental ? "1" : "0";
+        launch.EnvironmentVariables["OFFICE_MAIL_TICKER_TEST_CONVERSATION"] = experimental ? "1" : "0";
         using (Process demo = Process.Start(launch))
         {
             try

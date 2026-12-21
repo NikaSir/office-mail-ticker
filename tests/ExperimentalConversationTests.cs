@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows.Forms;
 using OutlookMailTicker;
+using Microsoft.Win32;
 
 internal static class ExperimentalConversationTests
 {
@@ -12,6 +13,11 @@ internal static class ExperimentalConversationTests
         Require(!ExperimentalConversation.Allows(null) && !ExperimentalConversation.Allows("") &&
             !ExperimentalConversation.Allows("0") && !ExperimentalConversation.Allows("true") &&
             ExperimentalConversation.Allows("1"), "Only explicit 1 enables the experiment.");
+        RegistryPolicy();
+        Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "unknown" }, "nonexistent.exe") == 26,
+            "Unknown control verb must fail before touching package or registry.");
+        Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "status" }, "nonexistent.exe") == 24,
+            "No control operation on an unverified package.");
         string previous = Environment.GetEnvironmentVariable(ExperimentalConversation.Variable);
         try
         {
@@ -30,10 +36,10 @@ internal static class ExperimentalConversationTests
                     var tabs = settings.Controls.OfType<TabControl>().Single();
                     tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Outlook");
                     Application.DoEvents();
-                    var install = Descendants(settings).OfType<Button>().Single(b => b.Text == "Установить «Дерево переписки»");
-                    var remove = Descendants(settings).OfType<Button>().Single(b => b.Text == "Удалить «Дерево переписки»");
-                    Require(install.Visible == enabled && install.Enabled == enabled && remove.Visible && remove.Enabled,
-                        "Installation is experimental; removal must stay available in normal mode.");
+                    Require(!Descendants(settings).OfType<Button>().Any(b => b.Text.Contains("«Дерево переписки»")),
+                        "Ticker must not own tree registration controls in either mode.");
+                    Require(Descendants(settings).OfType<Label>().Any(b => b.Text.Contains("Office Launcher")),
+                        "Ticker must direct the user to Launcher.");
                     tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Письма");
                     Application.DoEvents();
                     var order = Descendants(settings).OfType<ListBox>().Single(b => b.AccessibleName == "Порядок полей в дереве переписки");
@@ -41,12 +47,40 @@ internal static class ExperimentalConversationTests
                 }
             }
             Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, "0");
-            bool rejected = false;
-            try { OutlookAddinInstaller.Install("nonexistent.exe"); }
-            catch (InvalidOperationException) { rejected = true; }
-            Require(rejected, "Direct add-in installation must reject normal mode before touching files or registry.");
+            Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "enable" }, "nonexistent.exe") == 24,
+                "Invalid package must reject even an explicit enable command before registration.");
         }
         finally { Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, previous); }
+    }
+
+    private static void RegistryPolicy()
+    {
+        string scratch = @"Software\NikaS.OutlookMailTicker.ExperimentTests." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var user64 = Registry.CurrentUser.CreateSubKey(scratch + @"\64"))
+            using (var user32 = Registry.CurrentUser.CreateSubKey(scratch + @"\32"))
+            {
+                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 20 &&
+                    !ExperimentalConversation.RegisteredOptIn(user64), "Absent registration is off.");
+                using (var settings = user64.CreateSubKey(ExperimentalConversation.SettingsPath))
+                using (var addin = user64.CreateSubKey(ExperimentalConversation.AddinPath))
+                {
+                    Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Foreign keys must block changes.");
+                    settings.SetValue(ExperimentalConversation.OwnerValue, ExperimentalConversation.OwnerId);
+                    addin.SetValue(ExperimentalConversation.OwnerValue, ExperimentalConversation.OwnerId);
+                    addin.SetValue("LoadBehavior", 3);
+                    Require(!ExperimentalConversation.RegisteredOptIn(user64), "Legacy install is not consent.");
+                    settings.SetValue(ExperimentalConversation.EnabledValue, 1);
+                    Require(ExperimentalConversation.RegisteredOptIn(user64), "Owned explicit opt-in enables the experiment.");
+                    addin.SetValue("LoadBehavior", 0);
+                    Require(!ExperimentalConversation.RegisteredOptIn(user64), "Disabled registration is off.");
+                }
+                using (user64.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook")) { }
+                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Unified add-in conflict.");
+            }
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(scratch,false); }
     }
 
     private static IEnumerable<Control> Descendants(Control root)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -28,13 +29,150 @@ namespace OutlookMailTicker
         private const string PaneProgIdPath = @"Software\Classes\" + PaneProgId;
         private const string AddinPath = @"Software\Microsoft\Office\Outlook\Addins\" + ProgId;
         private const string SettingsPath = @"Software\NikaS\OutlookMailTicker\OutlookAddin";
-        private static readonly Version MinimumPaneAddinVersion = new Version(1, 0, 10, 0);
+        private static readonly Version MinimumPaneAddinVersion = new Version(1, 0, 11, 0);
+        private const string CandidateVersion = "0.4.56-beta002";
+        private const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
+        private const string UnifiedClass = @"Software\Classes\CLSID\{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
+        private const string UnifiedProgId = @"Software\Classes\OfficeTools.Addin.Outlook";
+        private const string UnifiedJournal = @"Software\OfficeTools\Addin\Transaction\Outlook";
 
-        internal static void Install(string executablePath)
+        // Stable v1 control protocol. Status is read-only and never opens Outlook.
+        // 0 mutation completed; 20 absent; 21 exact and enabled; 22 other owned/disabled;
+        // 23 foreign/unified conflict; 24 invalid package or operation error; 25 busy; 26 invalid syntax.
+        internal static int Manage(string[] args, string executablePath)
         {
-            if (!ExperimentalConversation.IsEnabled)
-                throw new InvalidOperationException("Дерево переписки доступно только в экспериментальном режиме.");
-            WithRegistrationLock(() => InstallCore(executablePath));
+            if (args == null || args.Length != 2 ||
+                !string.Equals(args[0], "--conversation-extension", StringComparison.OrdinalIgnoreCase) ||
+                (args[1] != "status" && args[1] != "enable" && args[1] != "remove"))
+                return 26;
+            try
+            {
+                using (var package = OutlookPackageTrust.OpenVerifiedTicker(executablePath))
+                using (var source = package.OpenVerifiedAddin(Path.Combine(Path.GetDirectoryName(package.ExePath), DllName)))
+                {
+                    if (FileVersionInfo.GetVersionInfo(package.ExePath).ProductVersion != CandidateVersion ||
+                        AssemblyName.GetAssemblyName(source.Name).Name != AssemblyIdentity ||
+                        AssemblyName.GetAssemblyName(source.Name).Version != MinimumPaneAddinVersion)
+                        return 24;
+                    int result = 24;
+                    WithRegistrationLock(() =>
+                    {
+                        using (var user64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                        using (var user32 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32))
+                        {
+                            int state = InspectRegistrations(user64, user32, package, source);
+                            if (args[1] == "status" || state == 23) { result = state; return; }
+                            if (ApplicationsRunning()) { result = 25; return; }
+                            if (args[1] == "enable")
+                                InstallCore(package.ExePath);
+                            else
+                                UninstallCore();
+                            result = 0;
+                        }
+                    });
+                    return result;
+                }
+            }
+            catch (Exception) { return 24; }
+        }
+
+        // All process checks are deliberately conservative: no Office or Ticker process
+        // in another session is terminated to make the operation possible.
+        internal static bool ApplicationsRunning()
+        {
+            foreach (string name in new[] { "OUTLOOK", "OfficeMailTicker", "NikaS.OutlookMailTicker" })
+            {
+                var processes = Process.GetProcessesByName(name);
+                try
+                {
+                    using (var current = Process.GetCurrentProcess())
+                        foreach (var process in processes)
+                            if (process.Id != current.Id) return true;
+                }
+                finally { foreach (var process in processes) process.Dispose(); }
+            }
+            return false;
+        }
+
+        private static void RequireClosed()
+        {
+            if (ApplicationsRunning())
+                throw new InvalidOperationException("Сохраните работу и закройте Outlook и Mail Ticker.");
+        }
+
+        private static bool Exists(RegistryKey root, string path)
+        {
+            using (var key = root.OpenSubKey(path)) return key != null;
+        }
+
+        private static bool Conflict(RegistryKey root)
+        {
+            return Exists(root, UnifiedRibbon) || Exists(root, UnifiedClass) ||
+                Exists(root, UnifiedProgId) || Exists(root, UnifiedJournal);
+        }
+
+        internal static int OwnershipState(RegistryKey user64, RegistryKey user32)
+        {
+            if (Conflict(user64) || Conflict(user32)) return 23;
+            var roots = new[] { user64, user32, user64, user64, user64, user32, user64, user64 };
+            var paths = new[] { PaneClassPath, PaneClassPath, PaneProgIdPath, SettingsPath,
+                ClassPath, ClassPath, ProgIdPath, AddinPath };
+            int present = 0;
+            for (int i = 0; i < paths.Length; i++)
+                using (var key = roots[i].OpenSubKey(paths[i]))
+                    if (key != null)
+                    {
+                        if (!IsOwnedKey(key)) return 23;
+                        present++;
+                    }
+            return present == 0 ? 20 : 22;
+        }
+
+        private static int InspectRegistrations(RegistryKey user64, RegistryKey user32,
+            OutlookPackageTrust.VerifiedTicker package, FileStream source)
+        {
+            // Never shadow machine-wide or unified COM registrations.
+            foreach (RegistryView view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    if (Conflict(machine) || Exists(machine, AddinPath) || Exists(machine, ClassPath) ||
+                        Exists(machine, PaneClassPath) || Exists(machine, ProgIdPath) || Exists(machine, PaneProgIdPath))
+                        return 23;
+            int state = OwnershipState(user64, user32);
+            if (state != 22 || !ExperimentalConversation.RegisteredOptIn(user64)) return state;
+            try
+            {
+                string hash;
+                using (var sha = SHA256.Create())
+                { source.Position = 0; hash = BitConverter.ToString(sha.ComputeHash(source)).Replace("-", ""); source.Position = 0; }
+                string deployed = SettingsFile.GetPath(Path.Combine("OutlookAddin", hash, DllName));
+                using (package.OpenVerifiedAddin(deployed))
+                {
+                    using (var settings = user64.OpenSubKey(SettingsPath))
+                        if (!string.Equals(settings.GetValue("TickerPath") as string, package.ExePath, StringComparison.OrdinalIgnoreCase))
+                            return 22;
+                    string codeBase = new Uri(deployed).AbsoluteUri;
+                    string assembly = AssemblyName.GetAssemblyName(source.Name).FullName;
+                    foreach (var root in new[] { user64, user32 })
+                    {
+                        if (!ExactClass(root, ClassPath, ClassName, codeBase, assembly) ||
+                            !ExactClass(root, PaneClassPath, PaneClassName, codeBase, assembly)) return 22;
+                    }
+                    using (var prog = user64.OpenSubKey(ProgIdPath + @"\CLSID"))
+                    using (var pane = user64.OpenSubKey(PaneProgIdPath + @"\CLSID"))
+                        if (prog == null || pane == null || !Equals(prog.GetValue(""), ClassId) ||
+                            !Equals(pane.GetValue(""), PaneClassId)) return 22;
+                }
+                return 21;
+            }
+            catch (Exception) { return 22; }
+        }
+
+        private static bool ExactClass(RegistryKey root, string path, string name, string codeBase, string assembly)
+        {
+            using (var key = root.OpenSubKey(path + @"\InprocServer32"))
+                return key != null && Equals(key.GetValue("Class"), name) &&
+                    Equals(key.GetValue("CodeBase"), codeBase) && Equals(key.GetValue("Assembly"), assembly) &&
+                    string.Equals(key.GetValue("") as string, "mscoree.dll", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void InstallCore(string executablePath)
@@ -44,6 +182,7 @@ namespace OutlookMailTicker
             using (var user64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
             using (var user32 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32))
             {
+                RequireClosed();
                 // Class IDs are redirected. ProgIDs, Outlook discovery and our settings are shared.
                 var previous = new[]
                 {
@@ -59,7 +198,10 @@ namespace OutlookMailTicker
                 string assemblyName;
                 string deployed = Deploy(source, out assemblyName);
                 using (package.OpenVerifiedAddin(deployed))
+                {
+                    RequireClosed();
                     Register(user64, user32, previous, package.ExePath, assemblyName, new Uri(deployed).AbsoluteUri);
+                }
             }
         }
 
@@ -77,7 +219,10 @@ namespace OutlookMailTicker
                 RegisterProgId(user64, PaneProgIdPath, PaneClassName, PaneClassId);
                 changing++;
                 using (var key = CreateOwnedKey(user64, SettingsPath))
+                {
                     key.SetValue("TickerPath", ticker);
+                    key.SetValue(ExperimentalConversation.EnabledValue, 1, RegistryValueKind.DWord);
+                }
 
                 // A previous Outlook registration may already be enabled. Switch it after the pane is available.
                 changing++;
@@ -93,6 +238,7 @@ namespace OutlookMailTicker
                     key.SetValue("Description", "Показывает дерево переписки выбранного письма в классическом Outlook.");
                     key.SetValue("LoadBehavior", 3, RegistryValueKind.DWord);
                 }
+                RequireClosed();
             }
             catch (Exception error)
             {
@@ -110,27 +256,39 @@ namespace OutlookMailTicker
             }
         }
 
-        internal static void Uninstall()
+        private static void UninstallCore()
         {
-            WithRegistrationLock(() =>
+            RequireClosed();
+            using (var user64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+            using (var user32 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32))
             {
-                var outlook = new OutlookLifecycle();
-                if (outlook.IsRunning())
-                    throw new InvalidOperationException("Сохраните черновики, закройте классический Outlook и повторите удаление.");
-
-                using (var user64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
-                using (var user32 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32))
+                if (OwnershipState(user64, user32) == 23)
+                    throw new InvalidOperationException("Чужая регистрация оставлена на месте.");
+                var previous = new[] {
+                    RegistryRegistration.Capture(user64, AddinPath),
+                    RegistryRegistration.Capture(user64, ProgIdPath),
+                    RegistryRegistration.Capture(user64, ClassPath),
+                    RegistryRegistration.Capture(user32, ClassPath),
+                    RegistryRegistration.Capture(user64, PaneProgIdPath),
+                    RegistryRegistration.Capture(user64, PaneClassPath),
+                    RegistryRegistration.Capture(user32, PaneClassPath),
+                    RegistryRegistration.Capture(user64, SettingsPath)
+                };
+                try
                 {
+                    RequireClosed();
                     if (!RemoveRegistrations(user64, user32))
-                        throw new InvalidOperationException(
-                            "Записи с чужим или отсутствующим маркером владельца и файлы надстройки оставлены на месте.");
+                        throw new InvalidOperationException("Чужая регистрация оставлена на месте.");
+                    RequireClosed();
                 }
-
-                if (outlook.IsRunning())
-                    throw new InvalidOperationException(
-                        "Регистрация снята. Закройте классический Outlook и повторите удаление, чтобы убрать файлы панели.");
-                RemoveDeployedFiles(SettingsFile.GetPath("OutlookAddin"));
-            });
+                catch
+                {
+                    for (int i = previous.Length - 1; i >= 0; i--) previous[i].Restore();
+                    throw;
+                }
+            }
+            RequireClosed();
+            RemoveDeployedFiles(SettingsFile.GetPath("OutlookAddin"));
         }
 
         private static void WithRegistrationLock(Action change)

@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta001")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta002")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -22,6 +22,11 @@ namespace OutlookMailTicker
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length > 0 && string.Equals(args[0], "--conversation-extension", StringComparison.OrdinalIgnoreCase))
+            {
+                Environment.ExitCode = OutlookAddinInstaller.Manage(args, Application.ExecutablePath);
+                return;
+            }
             if (args.Length > 0 && string.Equals(args[0], OutlookPaneWorker.Switch, StringComparison.OrdinalIgnoreCase))
             {
                 int hostProcessId = 0;
@@ -142,7 +147,6 @@ namespace OutlookMailTicker
 
         private bool HasMessages { get { return messages != null && messages.Length > 0; } }
         private bool Working { get { return outlookOperationStarted.HasValue; } }
-        private bool RemovingOutlookAddin { get { return settingsDialog != null && settingsDialog.IsRemovingOutlookAddin; } }
 
         internal TickerContext(bool demo)
         {
@@ -308,11 +312,6 @@ namespace OutlookMailTicker
             {
                 dialog.Icon = icon;
                 dialog.RememberPlacement(demo ? "demo-settings-window.txt" : "settings-window.txt");
-                dialog.OutlookAddinRemovalStarting += delegate
-                {
-                    if (launchCancellation != null)
-                        launchCancellation.Cancel();
-                };
                 settingsDialog = dialog;
                 try
                 {
@@ -810,7 +809,7 @@ namespace OutlookMailTicker
         private void WatchOutlook()
         {
             if (exiting || checkingOutlook || launchCancellation != null || openOutlookCancellation != null ||
-                OneCOfficeSetup.IsInstalling || RemovingOutlookAddin)
+                OneCOfficeSetup.IsInstalling)
                 return;
             checkingOutlook = true;
             RunBackground(lifecycle.IsRunning, OutlookChecked, false);
@@ -819,7 +818,7 @@ namespace OutlookMailTicker
         private void OutlookChecked(bool running, Exception error)
         {
             checkingOutlook = false;
-            if (exiting || openOutlookCancellation != null || OneCOfficeSetup.IsInstalling || RemovingOutlookAddin)
+            if (exiting || openOutlookCancellation != null || OneCOfficeSetup.IsInstalling)
                 return;
             if (error != null)
             {

@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta003")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta004")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -418,6 +418,7 @@ namespace OutlookMailTicker
         private static bool FiltersChanged(TickerOptions previous, TickerOptions next)
         {
             return previous.Importance != next.Importance ||
+                previous.IncludeMeetingInvitations != next.IncludeMeetingInvitations ||
                 previous.MinAgeMinutes != next.MinAgeMinutes ||
                 previous.MaxAgeMinutes != next.MaxAgeMinutes ||
                 !(previous.ExcludedSenderAddresses ?? new string[0])
@@ -1448,3 +1449,4 @@ namespace OutlookMailTicker
         }
     }
 }
+

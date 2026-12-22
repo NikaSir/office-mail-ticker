@@ -48,6 +48,12 @@ namespace OutlookMailTicker
         private readonly NikaSSettingsChoice placement = Choice("Оставить как есть", "На всю ширину экрана",
             "На два монитора", "Сбросить размер и положение");
         private readonly NikaSSettingsChoice importance = Choice("Любой", "Низкий", "Обычный", "Высокий");
+        private readonly NikaSSettingsCheckBox meetingInvitations = new NikaSSettingsCheckBox
+        {
+            Name = "MeetingInvitations", Text = "Приглашения на совещания", AutoSize = true,
+            AccessibleDescription = "Показывать непрочитанные приглашения, изменения и отмены встреч",
+            Anchor = AnchorStyles.Left, Margin = new Padding(8, 4, 3, 5)
+        };
         private readonly NumericUpDown speed = Number(TickerOptions.MinimumSpeed, TickerOptions.MaximumSpeed);
         private readonly NumericUpDown transparency = Number(0, TickerLayout.MaximumTransparency);
         private readonly NumericUpDown minimumAge = Number(0, TickerOptions.MaximumAge);
@@ -339,7 +345,7 @@ namespace OutlookMailTicker
                 choice.Styled = palette;
             }
             foreach (NikaSSettingsCheckBox checkbox in new[]
-                { alwaysOnTop, autoDock, unlimitedAge, newMailSound, launchOutlook, keepOutlookRunning, closeOutlookOnExit })
+                { alwaysOnTop, autoDock, unlimitedAge, newMailSound, meetingInvitations, launchOutlook, keepOutlookRunning, closeOutlookOnExit })
             {
                 checkbox.Dark = settingsDark;
                 checkbox.Styled = palette;
@@ -510,6 +516,7 @@ namespace OutlookMailTicker
             AddRow(table, "Файл WAV", SoundInputWithAction(mailSoundFile, browseMailSound));
             mailSoundFileCaption = (Label)table.GetControlFromPosition(0, table.RowCount - 1);
             AddWideRow(table, mailSoundStatus);
+            AddWideRow(table, meetingInvitations);
             mailSoundChoice.SelectedIndexChanged += delegate
             {
                 tips.SetToolTip(mailSoundChoice, mailSoundChoice.GetItemText(mailSoundChoice.SelectedItem));
@@ -1449,6 +1456,7 @@ namespace OutlookMailTicker
         private void LoadMail(TickerOptions values)
         {
             importance.SelectedIndex = (int)values.Importance;
+            meetingInvitations.Checked = values.IncludeMeetingInvitations;
             minimumAge.Value = values.MinAgeMinutes;
             unlimitedAge.Checked = values.MaxAgeMinutes == 0;
             maximumAge.Value = unlimitedAge.Checked ? Math.Max(1, values.MinAgeMinutes) : values.MaxAgeMinutes;
@@ -1555,6 +1563,7 @@ namespace OutlookMailTicker
             draft.View = (TickerView)view.SelectedIndex;
             draft.DoubleClick = (TickerDoubleClick)doubleClick.SelectedIndex;
             draft.Importance = (TickerImportance)importance.SelectedIndex;
+            draft.IncludeMeetingInvitations = meetingInvitations.Checked;
             draft.Speed = (int)speed.Value;
             draft.MinAgeMinutes = (int)minimumAge.Value;
             draft.MaxAgeMinutes = unlimitedAge.Checked ? 0 : (int)maximumAge.Value;
@@ -1816,3 +1825,4 @@ namespace OutlookMailTicker
         }
     }
 }
+

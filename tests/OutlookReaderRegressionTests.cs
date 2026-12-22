@@ -17,6 +17,8 @@ internal static class OutlookReaderRegressionTests
         Console.WriteLine("PASS Outlook table and age filtering after a partial read");
         BatchAndRowReadsAgree();
         Console.WriteLine("PASS Outlook batches and row fallback yield the same mail");
+        MeetingInvitationsRespectFilters();
+        Console.WriteLine("PASS unread meeting invitations, updates, cancellations and opt-out");
         MessageIdNeedsCorroboration();
         Console.WriteLine("PASS Outlook copies and conflicting transport identifiers");
         UnavailableMailTablesPreserveLastSnapshot();
@@ -67,6 +69,29 @@ internal static class OutlookReaderRegressionTests
             "The batch must decode the expected Outlook metadata");
         Require(batchMail.Select(Metadata).SequenceEqual(fallbackMail.Select(Metadata)),
             "Batch and row snapshots must have the same decoded fields, in the same order");
+    }
+
+    private static void MeetingInvitationsRespectFilters()
+    {
+        Row[] rows = Enumerable.Range(1, 8).Select(i => Mail("meeting-" + i, i)).ToArray();
+        string[] classes = { "IPM.Note", "IPM.Schedule.Meeting.Request",
+            "ipm.schedule.meeting.request.Custom", "IPM.Schedule.Meeting.Canceled",
+            "IPM.Appointment", "IPM.Schedule.Meeting.Resp.Pos",
+            "IPM.Schedule.Meeting.RequestFake", "IPM.Schedule.Meeting.Request" };
+        for (int i = 0; i < rows.Length; i++) rows[i].Values["MessageClass"] = classes[i];
+        rows[7].Values["http://schemas.microsoft.com/mapi/proptag/0x5D01001F"] = "hidden@example.test";
+        var options = new TickerOptions { ExcludedSenderAddresses = new[] { "hidden@example.test" } };
+        foreach (bool fallback in new[] { false, true })
+        {
+            MailPreview[] snapshot = Scan(new Folder("inbox", new Table(fallback, rows)), options).MergeWith(null);
+            RequireIds(snapshot, "meeting-1", "meeting-2", "meeting-3", "meeting-4");
+            RequireIds(OutlookReader.ApplyFilters(snapshot, options, Now), "meeting-1", "meeting-2", "meeting-3", "meeting-4");
+            Require(snapshot.Single(m => m.EntryId == "meeting-4").MeetingStatus == ConversationMeetingStatus.Canceled,
+                "Cancellation must retain its meeting status");
+            var disabled = options.Copy(); disabled.IncludeMeetingInvitations = false;
+            RequireIds(OutlookReader.ApplyFilters(snapshot, disabled, Now), "meeting-1");
+            RequireIds(Scan(new Folder("inbox", new Table(fallback, rows)), disabled).MergeWith(null), "meeting-1");
+        }
     }
 
     private static void MessageIdNeedsCorroboration()
@@ -323,3 +348,4 @@ internal static class OutlookReaderRegressionTests
         public Collection(params T[] items) { this.items = items; }
     }
 }
+

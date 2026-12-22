@@ -50,7 +50,7 @@ internal static class SettingsLoadRegressionTests
                 "Legacy settings should load successfully.");
             Require(!options.LaunchOutlook && !options.KeepOutlookRunning,
                 "The user's Outlook launch options should be retained.");
-            Require(options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.DefaultAlias &&
+            Require(options.IncludeMeetingInvitations && options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.DefaultAlias &&
                 options.NewMailSoundPath == "", "An older settings file should use the default Windows mail sound.");
             Require(options.ExcludedFolders.Length == 1 && options.ExcludedFolders[0].EntryId == "entry" &&
                 options.ExcludedFolders[0].StoreId == "store" && options.ExcludedFolders[0].Name == "",
@@ -852,8 +852,11 @@ internal static class SettingsLoadRegressionTests
                         choice.SelectedIndex = custom;
                     string selected = MailNotificationSound.Choices[choice.SelectedIndex].Value;
                     sound.Checked = mode == TickerColorMode.Dark;
+                    var invitations = FindControls(dialog).OfType<CheckBox>().Single(box => box.Name == "MeetingInvitations");
+                    Require(invitations.Checked, "Meeting invitations must default on");
+                    invitations.Checked = false;
                     dialog.AcceptButton.PerformClick();
-                    Require(dialog.Result != null && dialog.Result.PlayNewMailSound == sound.Checked &&
+                    Require(dialog.Result != null && !dialog.Result.IncludeMeetingInvitations && options.IncludeMeetingInvitations && dialog.Result.PlayNewMailSound == sound.Checked &&
                         dialog.Result.NewMailSoundChoice == selected && dialog.Result.NewMailSoundPath == wavePath &&
                         !options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.CustomWave,
                         "Saving the mail tab should commit the edited sound preference without changing the original options.");
@@ -861,7 +864,7 @@ internal static class SettingsLoadRegressionTests
                     TickerOptions reloaded;
                     Exception error;
                     Require(TickerOptions.TryLoadFromPath(path, out reloaded, out error) && error == null &&
-                        reloaded.PlayNewMailSound == sound.Checked && reloaded.NewMailSoundChoice == selected &&
+                        !reloaded.IncludeMeetingInvitations && reloaded.PlayNewMailSound == sound.Checked && reloaded.NewMailSoundChoice == selected &&
                         reloaded.NewMailSoundPath == wavePath, "The sound preference and Unicode path should survive a restart.");
                 }
             }
@@ -1300,3 +1303,4 @@ internal static class SettingsLoadRegressionTests
             throw new InvalidOperationException(message);
     }
 }
+

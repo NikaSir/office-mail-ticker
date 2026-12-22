@@ -397,14 +397,14 @@ namespace OutlookMailTicker
 
         internal static bool MatchesFilter(MailPreview message, TickerOptions options, DateTime now)
         {
-            return MatchesAge(message.Received, options, now) && MatchesImportance(message.Importance, options) &&
+            return MatchesPreviewClass(message, options) && MatchesAge(message.Received, options, now) && MatchesImportance(message.Importance, options) &&
                 !GetExcludedSenders(options).Contains(TickerOptions.NormalizeSenderAddress(message.SenderAddress));
         }
 
         private static bool MatchesFilter(MailPreview message, TickerOptions options, DateTime now,
             HashSet<string> excludedSenders)
         {
-            return MatchesAge(message.Received, options, now) && MatchesImportance(message.Importance, options) &&
+            return MatchesPreviewClass(message, options) && MatchesAge(message.Received, options, now) && MatchesImportance(message.Importance, options) &&
                 !excludedSenders.Contains(message.SenderAddress);
         }
 
@@ -896,11 +896,28 @@ namespace OutlookMailTicker
             return ((dynamic)folder).GetTable(UnreadFilter, UserItems);
         }
 
-        private static bool IsMailClass(string messageClass)
+        private static bool IsClass(string messageClass, string prefix)
         {
             return messageClass != null &&
-                (messageClass.Equals("IPM.Note", StringComparison.OrdinalIgnoreCase) ||
-                 messageClass.StartsWith("IPM.Note.", StringComparison.OrdinalIgnoreCase));
+                (messageClass.Equals(prefix, StringComparison.OrdinalIgnoreCase) ||
+                 messageClass.StartsWith(prefix + ".", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool IsTickerClass(string messageClass, TickerOptions options)
+        {
+            // Update invitations use Meeting.Request as well. Never include calendar appointments,
+            // attendee replies or arbitrary non-mail items.
+            return IsClass(messageClass, "IPM.Note") ||
+                (options.IncludeMeetingInvitations &&
+                    (IsClass(messageClass, "IPM.Schedule.Meeting.Request") ||
+                     IsClass(messageClass, "IPM.Schedule.Meeting.Canceled")));
+        }
+
+        private static bool MatchesPreviewClass(MailPreview message, TickerOptions options)
+        {
+            // Synthetic/demo previews and legacy in-memory previews have no class.
+            // Live rows always pass IsTickerClass before entering the snapshot.
+            return message.MessageClass == null || IsTickerClass(message.MessageClass, options);
         }
 
         private static TickerImportance ReadImportance(object value, TickerImportance fallback)
@@ -1262,7 +1279,7 @@ namespace OutlookMailTicker
 
                 // Younger messages can enter the display range while a folder is unavailable.
                 string messageClass = row.Read(MailColumn.MessageClass, true) as string;
-                if (!IsMailClass(messageClass))
+                if (!IsTickerClass(messageClass, Scan.Options))
                     return true;
 
                 string entryId = row.Read(MailColumn.EntryId, true) as string;
@@ -1293,6 +1310,7 @@ namespace OutlookMailTicker
                     EntryId = entryId,
                     StoreId = store.Id,
                     MessageClass = messageClass,
+                    MeetingStatus = ConversationMeeting.Classify(messageClass),
                     InternetMessageId = unsent ? null : NormalizeInternetMessageId(row.Read(MailColumn.MessageId) as string),
                     SearchKey = unsent || string.IsNullOrEmpty(store.Id) ? null : ReadSearchKey(row.Read(MailColumn.SearchKey) as byte[]),
                     FolderEntryId = folderId,
@@ -1453,3 +1471,4 @@ namespace OutlookMailTicker
         }
     }
 }
+

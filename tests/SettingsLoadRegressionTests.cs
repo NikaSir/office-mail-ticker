@@ -1206,7 +1206,7 @@ internal static class SettingsLoadRegressionTests
         MethodInfo cancelPick = typeof(SettingsLoadRegressionTests)
             .GetMethod("CancelFixtureFolderPick", BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(folderType);
         Delegate pickFolder = Delegate.CreateDelegate(constructor.GetParameters()[3].ParameterType, cancelPick);
-        return (Form)constructor.Invoke(new object[] { loadArguments[1], 20, false, pickFolder, font });
+        return (Form)constructor.Invoke(new object[] { loadArguments[1], 20, false, pickFolder, font, false });
     }
 
     private static void CancelFixtureFolderPick<T>(Action<T> complete) where T : class

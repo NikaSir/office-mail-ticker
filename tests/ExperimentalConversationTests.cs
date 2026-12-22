@@ -76,8 +76,18 @@ internal static class ExperimentalConversationTests
                     addin.SetValue("LoadBehavior", 0);
                     Require(!ExperimentalConversation.RegisteredOptIn(user64), "Disabled registration is off.");
                 }
-                using (user64.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook")) { }
-                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Unified add-in conflict.");
+                using (var unified = user64.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook"))
+                {
+                    Require(!ExperimentalConversation.RegisteredOptIn(user64), "Foreign unified registration is not consent.");
+                    unified.SetValue("OfficeToolsAddinOwner", "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}");
+                    unified.SetValue("LoadBehavior", 3);
+                    Require(!ExperimentalConversation.RegisteredOptIn(user64), "Unified registration alone is not consent.");
+                    unified.SetValue("TreeExperimentEnabled", 1);
+                    Require(ExperimentalConversation.RegisteredOptIn(user64), "Owned unified explicit tree opt-in enables the worker.");
+                    unified.SetValue("LoadBehavior", 0);
+                    Require(!ExperimentalConversation.RegisteredOptIn(user64), "Disabled unified registration is off.");
+                }
+                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Standalone add-in installation still conflicts with unified registration.");
             }
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(scratch,false); }

@@ -508,7 +508,14 @@ namespace OutlookMailTicker
             AddRow(table, "От", WithUnit(minimumAge, "мин"));
             AddRow(table, "До", WithUnit(maximumAge, "мин", unlimitedAge));
             AddWideRow(table, AppearanceHeading("Уведомления"));
-            AddWideRow(table, newMailSound);
+            var notificationOptions = new FlowLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false
+            };
+            notificationOptions.Controls.Add(newMailSound);
+            notificationOptions.Controls.Add(meetingInvitations);
+            AddWideRow(table, notificationOptions);
             mailSoundChoice.AccessibleName = "Сигнал нового письма";
             foreach (var choice in MailNotificationSound.Choices)
                 mailSoundChoice.Items.Add(choice);
@@ -516,7 +523,6 @@ namespace OutlookMailTicker
             AddRow(table, "Файл WAV", SoundInputWithAction(mailSoundFile, browseMailSound));
             mailSoundFileCaption = (Label)table.GetControlFromPosition(0, table.RowCount - 1);
             AddWideRow(table, mailSoundStatus);
-            AddWideRow(table, meetingInvitations);
             mailSoundChoice.SelectedIndexChanged += delegate
             {
                 tips.SetToolTip(mailSoundChoice, mailSoundChoice.GetItemText(mailSoundChoice.SelectedItem));

@@ -630,7 +630,7 @@ internal static class SettingsLoadRegressionTests
             Application.DoEvents();
 
             var version = display.Controls.OfType<Label>().Single();
-            string versionText = "Версия " + typeof(TickerSettingsDialog).Assembly.GetName().Version.ToString(3);
+            string versionText = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
             Require(version.Visible && version.Text == versionText && version.Top == scroll.Bottom &&
                 version.Bottom == display.ClientSize.Height,
                 "The version should stay visible below the scrolling controls at minimum settings size.");

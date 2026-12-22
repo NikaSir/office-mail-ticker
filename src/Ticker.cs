@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta004")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta005")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -180,7 +180,7 @@ namespace OutlookMailTicker
             status = new ToolStripMenuItem { Enabled = false };
             toggle = new ToolStripMenuItem("Скрыть строку", null, delegate { Toggle(); });
             open = new ToolStripMenuItem("Открыть письмо", null, delegate { RequestOpen(window.Leading, false); });
-            if (!demo && !managedByLauncher)
+            if (!demo)
             {
                 menu.Items.Add("Открыть Outlook", null, delegate { RequestShowOutlook(); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -1233,10 +1233,31 @@ namespace OutlookMailTicker
                 RequestOpen(message, true);
         }
 
+        internal static bool TryRequestLauncherOutlook()
+        {
+            try
+            {
+                using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+                using (var request = EventWaitHandle.OpenExisting(@"Local\OfficeLauncher.OpenOutlook.v1." + user.User.Value))
+                    return request.Set();
+            }
+            catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         private void RequestShowOutlook()
         {
-            if (demo || managedByLauncher || exiting || openOutlookCancellation != null)
+            if (demo || exiting || openOutlookCancellation != null)
                 return;
+            if (managedByLauncher)
+            {
+                try
+                {
+                    if (!TryRequestLauncherOutlook()) Notify("Не удалось передать запрос. Запустите совместимый Office Launcher.");
+                }
+                catch (Exception ex) { NotifyError("Не удалось передать запрос открытия Outlook.", ex); }
+                return;
+            }
 
             pendingOutlookWindowSince = outlookClock.ElapsedMilliseconds;
             SuspendScanForInteraction();

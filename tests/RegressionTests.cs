@@ -43,7 +43,14 @@ internal static class RegressionTests
             Console.WriteLine("SKIP Outlook reader when no Outlook is running: existing Outlook session");
         else
             Run("Outlook reader when no Outlook is running", OutlookIsAbsent);
-        OutlookReaderRegressionTests.RunAll();
+        using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+            using (var request = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, @"Local\OfficeLauncher.OpenOutlook.v1." + user.User.Value))
+            {
+                if (!TickerContext.TryRequestLauncherOutlook() || !request.WaitOne(0))
+                    throw new InvalidOperationException("Manual Outlook command must signal Launcher");
+            }
+            Console.WriteLine("PASS manual Outlook request is forwarded to Launcher");
+            OutlookReaderRegressionTests.RunAll();
         Run("Outlook conversation keeps native branches, selected mail and direct reply metadata", OutlookConversationTests.Run);
         Run("Outlook ribbon command forwards the selected mail and preview preserves text", OutlookConversationCommandTests.Run);
         Run("Outlook pane transports only conversation data over its private worker streams", OutlookPaneProtocolTests.Run);
@@ -444,3 +451,4 @@ internal static class RegressionTests
         return new COMException("Test provider is unavailable", unchecked((int)0x80004005));
     }
 }
+

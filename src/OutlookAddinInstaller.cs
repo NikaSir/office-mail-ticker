@@ -30,7 +30,7 @@ namespace OutlookMailTicker
         private const string AddinPath = @"Software\Microsoft\Office\Outlook\Addins\" + ProgId;
         private const string SettingsPath = @"Software\NikaS\OutlookMailTicker\OutlookAddin";
         private static readonly Version MinimumPaneAddinVersion = new Version(1, 0, 11, 0);
-        private const string CandidateVersion = "0.4.56-beta004";
+        private const string CandidateVersion = "0.4.56-beta005";
         private const string UnifiedRibbon = @"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook";
         private const string UnifiedClass = @"Software\Classes\CLSID\{6C1AE129-55C6-46DA-95D2-41DC4AED5360}";
         private const string UnifiedProgId = @"Software\Classes\OfficeTools.Addin.Outlook";

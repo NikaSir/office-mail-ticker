@@ -486,7 +486,7 @@ namespace OutlookMailTicker
             var versionFont = new Font(Font.FontFamily, 9f, FontStyle.Regular, GraphicsUnit.Point);
             displayVersion.Font = versionFont;
             displayVersion.Disposed += delegate { versionFont.Dispose(); };
-            displayVersion.Text = "Версия " + typeof(TickerSettingsDialog).Assembly.GetName().Version.ToString(3);
+            displayVersion.Text = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
             page.Controls.Add(scroll);
             page.Controls.Add(displayVersion);
             return page;

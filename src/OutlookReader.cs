@@ -903,11 +903,16 @@ namespace OutlookMailTicker
                  messageClass.StartsWith(prefix + ".", StringComparison.OrdinalIgnoreCase));
         }
 
+        private static bool IsMailClass(string messageClass)
+        {
+            return IsClass(messageClass, "IPM.Note");
+        }
+
         private static bool IsTickerClass(string messageClass, TickerOptions options)
         {
             // Update invitations use Meeting.Request as well. Never include calendar appointments,
             // attendee replies or arbitrary non-mail items.
-            return IsClass(messageClass, "IPM.Note") ||
+            return IsMailClass(messageClass) ||
                 (options.IncludeMeetingInvitations &&
                     (IsClass(messageClass, "IPM.Schedule.Meeting.Request") ||
                      IsClass(messageClass, "IPM.Schedule.Meeting.Canceled")));

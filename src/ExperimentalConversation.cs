@@ -35,6 +35,18 @@ namespace OutlookMailTicker
 
         internal static bool RegisteredOptIn(RegistryKey user)
         {
+            using (var unified = user.OpenSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook"))
+            {
+                if (unified != null)
+                {
+                    using (var legacy = user.OpenSubKey(AddinPath))
+                        return string.Equals(unified.GetValue("OfficeToolsAddinOwner") as string,
+                            "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}", StringComparison.Ordinal) &&
+                            Equals(unified.GetValue("LoadBehavior"), 3) &&
+                            Equals(unified.GetValue("TreeExperimentEnabled"), 1) &&
+                            (legacy == null || !Equals(legacy.GetValue("LoadBehavior"), 3));
+                }
+            }
             using (var settings = user.OpenSubKey(SettingsPath))
             using (var addin = user.OpenSubKey(AddinPath))
                 return Owned(settings) && Owned(addin) &&

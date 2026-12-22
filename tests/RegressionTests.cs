@@ -50,6 +50,8 @@ internal static class RegressionTests
                     throw new InvalidOperationException("Manual Outlook command must signal Launcher");
             }
             Console.WriteLine("PASS manual Outlook request is forwarded to Launcher");
+            if (TickerContext.VisibilityMenuText(false) != "Скрыть ленту" || TickerContext.VisibilityMenuText(true) != "Показать ленту")
+                throw new InvalidOperationException("The visibility commands must name the ticker ribbon");
             OutlookReaderRegressionTests.RunAll();
         Run("Outlook conversation keeps native branches, selected mail and direct reply metadata", OutlookConversationTests.Run);
         Run("Outlook ribbon command forwards the selected mail and preview preserves text", OutlookConversationCommandTests.Run);

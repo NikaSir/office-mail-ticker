@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta005")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta006")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -178,7 +178,7 @@ namespace OutlookMailTicker
             interfaceFont = new Font("Segoe UI", 10f, FontStyle.Regular, GraphicsUnit.Point);
             menu = new ContextMenuStrip { Font = interfaceFont };
             status = new ToolStripMenuItem { Enabled = false };
-            toggle = new ToolStripMenuItem("Скрыть строку", null, delegate { Toggle(); });
+            toggle = new ToolStripMenuItem(VisibilityMenuText(false), null, delegate { Toggle(); });
             open = new ToolStripMenuItem("Открыть письмо", null, delegate { RequestOpen(window.Leading, false); });
             if (!demo)
             {
@@ -686,10 +686,12 @@ namespace OutlookMailTicker
             return FiltersChanged(new TickerOptions(), options) ? "Нет писем по фильтру" : "Нет непрочитанных писем";
         }
 
+        internal static string VisibilityMenuText(bool hidden) { return hidden ? "Показать ленту" : "Скрыть ленту"; }
+
         private void UpdateVisibility()
         {
             toggle.Enabled = options.Visibility != TickerVisibility.Never;
-            toggle.Text = hidden ? "Показать строку" : "Скрыть строку";
+            toggle.Text = VisibilityMenuText(hidden);
             bool hasContent = HasMessages || options.Visibility == TickerVisibility.Always;
             if (exiting || hidden || !toggle.Enabled || !hasContent)
             {

@@ -37,6 +37,15 @@ internal static class RegressionTests
         Run("Mail card appearance controls and preview use the settings draft", SettingsLoadRegressionTests.CheckCardAppearanceDialog);
         Run("Mail card text uses its field style in every view", MailCardTextStyles);
         Run("Outlook operation waits and stale status", OutlookWaitStatus);
+        Run("Outlook operations exclude concurrent client", delegate {
+            using (OutlookAccess.Enter("test",100)) {
+                bool excluded=false;
+                var other=new Thread(delegate() { try { using(OutlookAccess.Enter("test other",100)){} } catch(TimeoutException){excluded=true;} });
+                other.Start();other.Join();
+                if(!excluded)throw new InvalidOperationException("Concurrent Outlook operation permitted");
+            }
+            using(OutlookAccess.Enter("test released",100)){}
+        });
         Run("Outlook launch observation and retries", OutlookLaunchObservation);
         Run("Classic Outlook opens and restores an Explorer", OutlookOpenRegressionTests.Run);
         if (new OutlookLifecycle().IsRunning())
@@ -453,4 +462,5 @@ internal static class RegressionTests
         return new COMException("Test provider is unavailable", unchecked((int)0x80004005));
     }
 }
+
 

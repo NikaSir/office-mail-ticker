@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta006")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta007")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -858,7 +858,7 @@ namespace OutlookMailTicker
                 SetMessages(null);
             }
 
-            if (managedByLauncher) return;
+            if (managedByLauncher || HasOutlookOwner() || HasLauncherOutlookEndpoint()) return;
             bool launchAtStartup = launchPolicy.StartupLaunchPending;
             long now = outlookClock.ElapsedMilliseconds;
             bool launchRequired = launchPolicy.ShouldLaunch(running, options.KeepOutlookRunning, now);
@@ -873,7 +873,7 @@ namespace OutlookMailTicker
             startupLaunch = launchAtStartup;
             RunBackground(delegate
             {
-                lifecycle.Launch(() => !token.IsCancellationRequested);
+                using (OutlookAccess.Enter("standalone launch", 2000)) lifecycle.Launch(() => !token.IsCancellationRequested);
                 return true;
             }, delegate(bool launched, Exception launchError)
             {
@@ -993,7 +993,7 @@ namespace OutlookMailTicker
             if (outlookWatch != null)
                 outlookWatch.Stop();
 
-            if (fromLauncher || managedByLauncher || demo || settingsError != null || !options.CloseOutlookOnExit)
+            if (fromLauncher || managedByLauncher || HasOutlookOwner() || HasLauncherOutlookEndpoint() || demo || settingsError != null || !options.CloseOutlookOnExit)
             {
                 FinishExit(null);
                 return;
@@ -1235,6 +1235,17 @@ namespace OutlookMailTicker
                 RequestOpen(message, true);
         }
 
+        private static bool HasLauncherOutlookEndpoint()
+        {
+            try
+            {
+                using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+                using (EventWaitHandle.OpenExisting(@"Local\OfficeLauncher.OpenOutlook.v1." + user.User.Value)) return true;
+            }
+            catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
+
         internal static bool TryRequestLauncherOutlook()
         {
             try
@@ -1251,11 +1262,13 @@ namespace OutlookMailTicker
         {
             if (demo || exiting || openOutlookCancellation != null)
                 return;
+            try { if (TryRequestLauncherOutlook()) return; }
+            catch (Exception ex) { NotifyError("Не удалось передать запрос открытия Outlook.", ex); return; }
             if (managedByLauncher)
             {
                 try
                 {
-                    if (!TryRequestLauncherOutlook()) Notify("Не удалось передать запрос. Запустите совместимый Office Launcher.");
+                    Notify("Не удалось передать запрос. Запустите совместимый Office Launcher.");
                 }
                 catch (Exception ex) { NotifyError("Не удалось передать запрос открытия Outlook.", ex); }
                 return;
@@ -1344,7 +1357,14 @@ namespace OutlookMailTicker
         private void RunOnOutlookThread<T>(Func<T> operation, Action<T, Exception> complete)
         {
             outlookOperationStarted = outlookClock.ElapsedMilliseconds;
-            RunBackground(operation, delegate(T result, Exception error)
+            RunBackground(delegate
+            {
+                using (OutlookAccess.Enter("outlook operation", 2000))
+                {
+                    try { return operation(); }
+                    catch (Exception error) { OutlookAccess.Log("operation HRESULT " + ErrorCode(error)); throw; }
+                }
+            }, delegate(T result, Exception error)
             {
                 outlookOperationStarted = null;
                 choosingFolder = false;
@@ -1471,5 +1491,52 @@ namespace OutlookMailTicker
             base.Dispose(disposing);
         }
     }
+
+    // Shared same-user/session gate for synchronous Outlook calls and lifecycle transitions.
+    internal sealed class OutlookAccess : System.IDisposable
+    {
+        private readonly System.Threading.Mutex mutex;
+        private readonly string operation;
+        private bool held;
+        private OutlookAccess(System.Threading.Mutex mutex, string operation) { this.mutex = mutex; this.operation = operation; held = true; }
+        internal static OutlookAccess Enter(string operation, int timeoutMilliseconds)
+        {
+            System.Threading.Mutex mutex;
+            using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+                mutex = new System.Threading.Mutex(false, @"Local\OfficeTools.OutlookAccess.v1." + identity.User.Value);
+            try
+            {
+                bool acquired;
+                try { acquired = mutex.WaitOne(timeoutMilliseconds); }
+                catch (System.Threading.AbandonedMutexException) { acquired = true; Log("abandoned previous operation"); }
+                if (!acquired) { Log(operation + ": busy"); throw new System.TimeoutException("Outlook занят другим приложением Office Tools. Повторите попытку."); }
+                Log(operation + ": begin");
+                return new OutlookAccess(mutex, operation);
+            }
+            catch { mutex.Dispose(); throw; }
+        }
+        internal static void Log(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Office Tools", "Logs");
+                System.IO.Directory.CreateDirectory(dir);
+                string file = System.IO.Path.Combine(dir, "Ticker-Outlook.log");
+                // No subjects, addresses, folder names, paths from messages or COM exception text.
+                if (System.IO.File.Exists(file) && new System.IO.FileInfo(file).Length >= 262144)
+                    System.IO.File.WriteAllText(file, "");
+                System.IO.File.AppendAllText(file, System.DateTime.UtcNow.ToString("o") + " " + message + System.Environment.NewLine);
+            }
+            catch { /* Diagnostics cannot interrupt Outlook or the application. */ }
+        }
+        public void Dispose()
+        {
+            if (!held) return;
+            held = false;
+            try { Log(operation + ": end"); mutex.ReleaseMutex(); }
+            finally { mutex.Dispose(); }
+        }
+    }
 }
+
 

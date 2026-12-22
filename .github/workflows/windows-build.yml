@@ -45,6 +45,29 @@ jobs:
           TICKER_SETTINGS_SCREENSHOT_DIR: ${{ runner.temp }}\ticker-settings-screenshots
         run: ./tests/Run.ps1
 
+      - name: Check packaged Launcher lifecycle (normal instance)
+        shell: pwsh
+        run: |
+          $token = [Guid]::NewGuid().ToString('N')
+          $prefix = 'Local\OfficeTools.Lifecycle.v1.' + $token
+          $ready = [Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix + '.Ready')
+          $stop = [Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix + '.Stop')
+          $launch = [Diagnostics.ProcessStartInfo]::new((Resolve-Path OfficeMailTicker.exe).Path)
+          $launch.UseShellExecute = $false
+          $launch.EnvironmentVariables['OFFICE_TOOLS_LIFECYCLE_TOKEN'] = $token
+          $process = [Diagnostics.Process]::Start($launch)
+          try {
+            if (!$ready.WaitOne(25000)) { throw 'Launcher lifecycle endpoint did not become ready' }
+            if ($process.HasExited) { throw 'Application exited before command' }
+            $stop.Set() | Out-Null
+            if (!$process.WaitForExit(15000)) { throw 'Application did not exit after Launcher command' }
+            if ($process.ExitCode -ne 0) { throw 'Application returned nonzero exit code' }
+          } finally {
+            # Cleanup only the isolated CI test process on failure.
+            if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            $process.Dispose(); $ready.Dispose(); $stop.Dispose()
+          }
+
       - name: Verify Windows x64 executable
         id: verify
         shell: powershell

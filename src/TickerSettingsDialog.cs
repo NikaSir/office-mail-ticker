@@ -201,7 +201,7 @@ namespace OutlookMailTicker
         internal PlacementAction ResultPlacement { get; private set; }
 
         internal TickerSettingsDialog(TickerOptions current, int currentTransparency, bool demo,
-            Action<Action<TickerFolder>> pickFolder, Font interfaceFont)
+            Action<Action<TickerFolder>> pickFolder, Font interfaceFont, bool managedByLauncher = false)
         {
             this.pickFolder = pickFolder;
             draft = current.Copy();
@@ -223,6 +223,7 @@ namespace OutlookMailTicker
             addressesTab = BuildAddressesTab();
             cardAppearanceTab = BuildCardAppearanceTab();
             outlookTab = BuildOutlookTab(demo);
+            if(managedByLauncher){launchOutlook.Enabled=keepOutlookRunning.Enabled=closeOutlookOnExit.Enabled=false;launchOutlook.Text+=" (Launcher)";}
             tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, addressesTab, cardAppearanceTab, outlookTab });
             tabs.Font = tabFont;
             tabs.Multiline = true;

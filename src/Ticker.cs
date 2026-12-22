@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta002")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta003")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -22,6 +22,8 @@ namespace OutlookMailTicker
         [STAThread]
         private static void Main(string[] args)
         {
+            string lifecycleToken = Environment.GetEnvironmentVariable("OFFICE_TOOLS_LIFECYCLE_TOKEN");
+            Environment.SetEnvironmentVariable("OFFICE_TOOLS_LIFECYCLE_TOKEN", null);
             if (args.Length > 0 && string.Equals(args[0], "--conversation-extension", StringComparison.OrdinalIgnoreCase))
             {
                 Environment.ExitCode = OutlookAddinInstaller.Manage(args, Application.ExecutablePath);
@@ -59,16 +61,19 @@ namespace OutlookMailTicker
                 {
                     if (selected != null && OutlookConversationCommand.Send(selected))
                         return;
+                    Guid requestedToken;
+                    if (!demo && Guid.TryParseExact(lifecycleToken, "N", out requestedToken)) return;
                     MessageBox.Show("Строка уже запущена. Найдите её значок в области уведомлений Windows.",
                         "Почта Outlook", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
 
-                using (var ticker = new TickerContext(demo))
+                using (var ticker = new TickerContext(demo, !demo && (TickerContext.HasLauncherChannel(lifecycleToken) || TickerContext.HasOutlookOwner())))
                 using (var command = demo || !ExperimentalConversation.IsEnabled ? null : new OutlookConversationCommand(ticker.OpenConversationFromOutlook))
                 {
                     if (selected != null)
                         ticker.OpenConversationFromOutlook(selected);
+                    if (!demo && !conversationRequest) ticker.EnableLauncherLifecycle(lifecycleToken);
                     Application.Run(ticker);
                 }
             }
@@ -94,6 +99,9 @@ namespace OutlookMailTicker
         private readonly Timer animation;
         private readonly Timer outlookWatch;
         private readonly Timer exitDeadline;
+        private Timer launcherTimer;
+        private EventWaitHandle launcherReady, launcherStop;
+        private readonly bool managedByLauncher;
         private readonly Icon icon;
         private readonly Font interfaceFont;
         private readonly Stopwatch animationClock;
@@ -148,9 +156,10 @@ namespace OutlookMailTicker
         private bool HasMessages { get { return messages != null && messages.Length > 0; } }
         private bool Working { get { return outlookOperationStarted.HasValue; } }
 
-        internal TickerContext(bool demo)
+        internal TickerContext(bool demo, bool managedByLauncher = false)
         {
             this.demo = demo;
+            this.managedByLauncher = managedByLauncher;
             if (demo)
                 sampleMessages = CreateSampleMessages();
             else
@@ -171,7 +180,7 @@ namespace OutlookMailTicker
             status = new ToolStripMenuItem { Enabled = false };
             toggle = new ToolStripMenuItem("Скрыть строку", null, delegate { Toggle(); });
             open = new ToolStripMenuItem("Открыть письмо", null, delegate { RequestOpen(window.Leading, false); });
-            if (!demo)
+            if (!demo && !managedByLauncher)
             {
                 menu.Items.Add("Открыть Outlook", null, delegate { RequestShowOutlook(); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -271,7 +280,7 @@ namespace OutlookMailTicker
                 return;
             }
 
-            launchPolicy = new OutlookLaunchPolicy(options.LaunchOutlook);
+            launchPolicy = new OutlookLaunchPolicy(!managedByLauncher && options.LaunchOutlook);
             SetMessages(null, "Подключение к Outlook");
             WatchOutlook();
             outlookWatch.Start();
@@ -308,7 +317,7 @@ namespace OutlookMailTicker
 
             Action<Action<TickerFolder>> pickFolder = demo ? null : (Action<Action<TickerFolder>>)RequestFolder;
             using (var settingsFont = new Font(interfaceFont.FontFamily, 11f, FontStyle.Regular, GraphicsUnit.Point))
-            using (var dialog = new TickerSettingsDialog(options, window.Transparency, demo, pickFolder, settingsFont))
+            using (var dialog = new TickerSettingsDialog(options, window.Transparency, demo, pickFolder, settingsFont, managedByLauncher))
             {
                 dialog.Icon = icon;
                 dialog.RememberPlacement(demo ? "demo-settings-window.txt" : "settings-window.txt");
@@ -846,6 +855,7 @@ namespace OutlookMailTicker
                 SetMessages(null);
             }
 
+            if (managedByLauncher) return;
             bool launchAtStartup = launchPolicy.StartupLaunchPending;
             long now = outlookClock.ElapsedMilliseconds;
             bool launchRequired = launchPolicy.ShouldLaunch(running, options.KeepOutlookRunning, now);
@@ -900,7 +910,67 @@ namespace OutlookMailTicker
             NotifyError(detail, error);
         }
 
-        private void RequestExit()
+        internal static bool HasLauncherChannel(string token)
+        {
+            Guid parsed;
+            if (!Guid.TryParseExact(token, "N", out parsed)) return false;
+            string prefix = @"Local\OfficeTools.Lifecycle.v1." + parsed.ToString("N");
+            try
+            {
+                using (EventWaitHandle.OpenExisting(prefix + ".Ready"))
+                using (EventWaitHandle.OpenExisting(prefix + ".Stop")) return true;
+            }
+            catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        internal static bool HasOutlookOwner()
+        {
+            try
+            {
+                using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+                using (EventWaitHandle.OpenExisting(@"Local\OfficeTools.OutlookOwner.v1." + user.User.Value)) return true;
+            }
+            catch (WaitHandleCannotBeOpenedException) { return false; }
+            catch (UnauthorizedAccessException) { return true; } // fail closed
+        }
+
+        internal void EnableLauncherLifecycle(string token)
+        {
+            Guid parsed;
+            if (demo || !Guid.TryParseExact(token, "N", out parsed)) return;
+            string prefix = @"Local\OfficeTools.Lifecycle.v1." + parsed.ToString("N");
+            try
+            {
+                launcherReady = EventWaitHandle.OpenExisting(prefix + ".Ready");
+                launcherStop = EventWaitHandle.OpenExisting(prefix + ".Stop");
+                launcherTimer = new Timer { Interval = 150 };
+                launcherTimer.Tick += delegate
+                {
+                    if (!launcherStop.WaitOne(0)) return;
+                    launcherTimer.Stop();
+                    RequestExit(true); // Launcher may stop Ticker, never Outlook.
+                };
+                launcherTimer.Start();
+                launcherReady.Set();
+            }
+            catch (Exception ex)
+            {
+                if (!(ex is WaitHandleCannotBeOpenedException) && !(ex is UnauthorizedAccessException) && !(ex is System.IO.IOException)) throw;
+                DisposeLauncherLifecycle();
+            }
+        }
+
+        private void DisposeLauncherLifecycle()
+        {
+            if (launcherTimer != null) { launcherTimer.Stop(); launcherTimer.Dispose(); launcherTimer = null; }
+            if (launcherReady != null) { launcherReady.Dispose(); launcherReady = null; }
+            if (launcherStop != null) { launcherStop.Dispose(); launcherStop = null; }
+        }
+
+        private void RequestExit() { RequestExit(false); }
+
+        private void RequestExit(bool fromLauncher)
         {
             if (exiting)
                 return;
@@ -920,7 +990,7 @@ namespace OutlookMailTicker
             if (outlookWatch != null)
                 outlookWatch.Stop();
 
-            if (demo || settingsError != null || !options.CloseOutlookOnExit)
+            if (fromLauncher || managedByLauncher || demo || settingsError != null || !options.CloseOutlookOnExit)
             {
                 FinishExit(null);
                 return;
@@ -1164,7 +1234,7 @@ namespace OutlookMailTicker
 
         private void RequestShowOutlook()
         {
-            if (demo || exiting || openOutlookCancellation != null)
+            if (demo || managedByLauncher || exiting || openOutlookCancellation != null)
                 return;
 
             pendingOutlookWindowSince = outlookClock.ElapsedMilliseconds;
@@ -1335,6 +1405,7 @@ namespace OutlookMailTicker
             if (disposing)
             {
                 exiting = true;
+                DisposeLauncherLifecycle();
                 if (scanCancellation != null)
                 {
                     scanCancellation.Cancel();

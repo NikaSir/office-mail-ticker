@@ -1370,7 +1370,7 @@ namespace OutlookMailTicker
             installOneCButton.Enabled = !demo;
             installOneCButton.Click += delegate { OneCOfficeSetup.Install(this); };
             AddWideRow(table, installOneCButton);
-            AddWideRow(table, new Label { Text = "Экспериментальное дерево переписки: Office Launcher → Расширения.",
+            AddWideRow(table, new Label { Text = "Дерево переписки: настройки Office Tools Add-in. Прежняя регистрация — Office Launcher → Расширения.",
                 AutoSize = true, AccessibleName = "Управление деревом переписки" });
             if (demo)
                 AddWideRow(table, new Label { Text = "Установка ссылки 1С доступна при обычном запуске Ленты.", AutoSize = true });

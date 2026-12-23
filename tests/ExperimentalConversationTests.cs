@@ -14,6 +14,20 @@ internal static class ExperimentalConversationTests
             !ExperimentalConversation.Allows("0") && !ExperimentalConversation.Allows("true") &&
             ExperimentalConversation.Allows("1"), "Only explicit 1 enables the experiment.");
         RegistryPolicy();
+        string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"OfficeToolsTree-"+Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try{
+            string enabled="version=1\noutlook1c=1\noutlookFiles=1\nword1c=1\nwordFiles=1\ntree=1\nagenda=1\ntheme=system\n";
+            Require(ExperimentalConversation.UnifiedPreference(dir,true)&&!ExperimentalConversation.UnifiedPreference(dir,false),"Fresh / previous choice");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"settings.v1.txt"),enabled.Replace("tree=1","tree=0"));
+            Require(!ExperimentalConversation.UnifiedPreference(dir,true),"Prior settings retained");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"settings.v2.txt"),enabled);
+            Require(ExperimentalConversation.UnifiedPreference(dir,false),"New settings override old registry flag");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"settings.v2.txt"),enabled.Replace("tree=1","tree=0"));
+            Require(!ExperimentalConversation.UnifiedPreference(dir,true),"Disable from settings");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"settings.v2.txt"),"tree=1");
+            Require(!ExperimentalConversation.UnifiedPreference(dir,true),"Damaged preference rejected");
+        }finally{System.IO.Directory.Delete(dir,true);}
         Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "unknown" }, "nonexistent.exe") == 26,
             "Unknown control verb must fail before touching package or registry.");
         Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "status" }, "nonexistent.exe") == 24,

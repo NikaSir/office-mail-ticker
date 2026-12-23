@@ -11,11 +11,23 @@ internal static class OutlookPaneProtocolTests
     internal static void Run()
     {
         RequestResponseRoundTrip();
+        AttachmentVersionRoundTrip();
         RejectInvalidFramesAndCycles();
         ConnectWhenOutlookIsOpenButNotRegistered();
         ReadSelectionsInOneWorker();
         ReadFromPackagedWorker();
         Console.WriteLine("PASS Outlook pane framing, model and executable worker");
+    }
+
+    private static void AttachmentVersionRoundTrip()
+    {
+        using(var stream=new MemoryStream())
+        {
+            OutlookPaneProtocol.WriteRequest(stream,"AA","BB",3);
+            stream.Position=0;byte version;
+            var request=OutlookPaneProtocol.ReadRequest(stream,out version);
+            Require(version==3 && request.Item1=="AA" && request.Item2=="BB","Attachment request must be explicit and preserve item identity.");
+        }
     }
 
     private static void RequestResponseRoundTrip()
@@ -67,7 +79,7 @@ internal static class OutlookPaneProtocolTests
         using (var oversized = new MemoryStream(new byte[] { (byte)'Q', 1, 0xFF, 0xFF, 0xFF, 0x7F }))
             Reject(() => OutlookPaneProtocol.ReadRequest(oversized, out version));
 
-        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 3, 1, 0, 0, 0, 0 }))
+        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 4, 1, 0, 0, 0, 0 }))
             Reject(() => OutlookPaneProtocol.ReadRequest(wrongVersion, out version));
 
         using (var stream = new MemoryStream())

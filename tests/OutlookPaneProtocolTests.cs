@@ -47,7 +47,7 @@ internal static class OutlookPaneProtocolTests
             var registry=OutlookPaneProtocol.ReadConversation(output,3);
             Require(registry.Attachments.Length==2&&registry.Attachments[0].Name=="Документ.pdf"&&registry.Attachments[1].Hash==new string('b',64),"Registry must preserve distinct revisions and Unicode names.");
         }
-        Require(OutlookReader.IsInlineImage("image001.png","signature@outlook")&&!OutlookReader.IsInlineImage("drawing.png",null)&&!OutlookReader.IsInlineImage("drawing.pdf","document"),"Only embedded images are filtered, not attached documents or ordinary images.");
+        Require(OutlookReader.IsInlineImage("image001.png","signature@outlook","<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("drawing.png",null,"<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("drawing.pdf","document","<img src=\"cid:document\">")&&!OutlookReader.IsInlineImage("photo.jpg","file@outlook","<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("photo.jpg","file@outlook","<p>cid:file@outlook</p>")&&OutlookReader.IsInlineImage("photo.jpg","<file@outlook>","<img SRC=\"cid:file%40outlook\">"),"Only embedded images are filtered, not attached documents or ordinary images.");
     }
 
     private static void IndexedAttachmentRoundTrip(){

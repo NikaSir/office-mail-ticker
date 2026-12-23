@@ -151,7 +151,7 @@ namespace OutlookMailTicker
                 accessor=((dynamic)attachment).PropertyAccessor;
                 object hidden=ReadAttachmentProperty(accessor,"0x7FFE000B");
                 string cid=ReadAttachmentProperty(accessor,"0x3712001F") as string;
-                if((hidden is bool&&(bool)hidden)||IsInlineImage(name,cid))throw new IOException("Inline attachment.");
+                if((hidden is bool&&(bool)hidden)||(!String.IsNullOrWhiteSpace(cid)&&IsInlineImage(name,cid,ReadAttachmentHtml(item))))throw new IOException("Inline attachment.");
                 // Export ordinary by-value files only; OLE/link/embedded items are not silently dereferenced.
                 if((int)((dynamic)attachment).Type!=1)throw new IOException("Unsupported attachment type.");
                 ((dynamic)attachment).SaveAsFile(destination);

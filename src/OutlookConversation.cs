@@ -183,6 +183,7 @@ namespace OutlookMailTicker
                     mail=ResolveOutlookItem(session,node.Message.EntryId,node.Message.StoreId);
                     if(mail==null){partial=true;continue;}
                     attachments=((dynamic)mail).Attachments;
+                    string html=null;
                     int count=(int)((dynamic)attachments).Count;
                     if(count<0){partial=true;continue;}
                     for(int i=1;i<=count;i++)
@@ -200,7 +201,9 @@ namespace OutlookMailTicker
                             accessor=((dynamic)attachment).PropertyAccessor;
                             object hidden=ReadAttachmentProperty(accessor,"0x7FFE000B");
                             string cid=ReadAttachmentProperty(accessor,"0x3712001F") as string;
-                            if((hidden is bool && (bool)hidden)||IsInlineImage(name,cid))continue;
+                            if(hidden is bool && (bool)hidden)continue;
+                            if(!String.IsNullOrWhiteSpace(cid)&&html==null)html=ReadAttachmentHtml(mail);
+                            if(IsInlineImage(name,cid,html))continue;
                             string hash="";
                             if(size<=perFile && size<=remaining && (int)((dynamic)attachment).Type==1)
                             {
@@ -247,12 +250,36 @@ namespace OutlookMailTicker
             catch(Exception error){if(!IsAttachmentFailure(error))throw;return null;}
         }
 
-        internal static bool IsInlineImage(string name,string cid)
+        private static string ReadAttachmentHtml(object item)
         {
-            if(String.IsNullOrWhiteSpace(cid)||String.IsNullOrWhiteSpace(name))return false;
+            try{return ((dynamic)item).HTMLBody as string??"";}
+            catch(Exception error){if(!IsAttachmentFailure(error))throw;return "";}
+        }
+
+        // PR_ATTACH_CONTENT_ID alone does not establish that a normal file is inline.
+        // Exclude image files only when their CID is actually used as an HTML image source.
+        internal static bool IsInlineImage(string name,string cid,string html)
+        {
+            if(String.IsNullOrWhiteSpace(cid)||String.IsNullOrWhiteSpace(name)||String.IsNullOrWhiteSpace(html))return false;
             string extension=System.IO.Path.GetExtension(name).ToLowerInvariant();
-            return extension==".png"||extension==".jpg"||extension==".jpeg"||extension==".gif"||
-                extension==".bmp"||extension==".webp"||extension==".svg"||extension==".ico";
+            if(extension!=".png"&&extension!=".jpg"&&extension!=".jpeg"&&extension!=".gif"&&
+                extension!=".bmp"&&extension!=".webp"&&extension!=".svg"&&extension!=".ico")return false;
+            string expected=NormalizeCid(cid);
+            if(expected.Length==0)return false;
+            try{
+                var matches=System.Text.RegularExpressions.Regex.Matches(html,@"(?:^|[\s<])(?:src|background)\s*=\s*(?:""cid:([^""]+)""|'cid:([^']+)'|cid:([^\s>]+))",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(300));
+                foreach(System.Text.RegularExpressions.Match match in matches)
+                    for(int i=1;i<=3;i++)
+                        if(match.Groups[i].Success&&String.Equals(NormalizeCid(match.Groups[i].Value),expected,StringComparison.OrdinalIgnoreCase))return true;
+            }catch(System.Text.RegularExpressions.RegexMatchTimeoutException){}
+            return false;
+        }
+        private static string NormalizeCid(string value)
+        {
+            string decoded=System.Net.WebUtility.HtmlDecode(value??"").Trim();
+            try{decoded=Uri.UnescapeDataString(decoded);}catch(UriFormatException){}
+            return decoded.Trim().Trim('<','>');
         }
 
         internal static OutlookConversationSnapshot ReadItemConversation(object item, MailPreview selected,

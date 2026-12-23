@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.IO.Compression;
+using System.Xml;
 using OutlookMailTicker;
 
 internal static class ConversationExportTests
@@ -36,6 +38,22 @@ internal static class ConversationExportTests
             Check(rejected,"UNC rejected");
             var second=ConversationExport.Execute(new ExportRequest(folder,false,false,new[]{records[0],records[1]}),(record,path)=>File.WriteAllBytes(path,new byte[]{1,2,3}));
             Check(second.Saved==2&&second.Duplicates==0&&second.Folder!=result.Folder,"Dedup off and new folder");
+            var mixed=new[]{new ExportRecord("AA","BB",0,"",0,"","Тема & <тест>",date,"Анна","Входящее"),records[0],records[1],records[2],records[3]};
+            var archive=new ExportRequest(folder,true,false,mixed,true);
+            using(var ms=new MemoryStream()){ExportWire.WriteRequest(ms,archive);ms.Position=0;var decoded=ExportWire.ReadRequest(ms);Check(decoded.Archive&&decoded.Records[0].Sender=="Анна","Archive protocol v2");}
+            var packed=ConversationExport.Execute(archive,(record,path)=>File.WriteAllBytes(path,new byte[]{1,2,(byte)(record.Index==3?3:1)}));
+            Check(packed.Folder.EndsWith("Переписка_НЕПОЛНАЯ.zip")&&packed.Failed==1&&packed.Duplicates==1,"Incomplete archive labelled");
+            using(var fs=File.OpenRead(packed.Folder))using(var zip=new ZipArchive(fs,ZipArchiveMode.Read)){
+                Check(zip.Entries.Count==8&&zip.Entries.Count(e=>e.FullName.StartsWith("Письма/"))==1&&zip.Entries.Count(e=>e.FullName.StartsWith("Вложения/"))==2,"ZIP contents");
+                foreach(var name in new[]{"Хронология.docx","Реестр.xlsx"}){
+                    using(var ms=new MemoryStream()){using(var entry=zip.GetEntry(name).Open())entry.CopyTo(ms);ms.Position=0;using(var doc=new ZipArchive(ms,ZipArchiveMode.Read)){
+                        foreach(var e in doc.Entries)using(var data=e.Open()){var xml=new XmlDocument();xml.Load(data);}
+                        Check(doc.GetEntry("[Content_Types].xml")!=null,"OOXML package");
+                    }}
+                }
+                using(var reader=new StreamReader(zip.GetEntry("Реестр.csv").Open()))Check(reader.ReadToEnd().Contains("Вложения/"),"Archive registry paths");
+            }
+            Check(Directory.GetFiles(Path.GetDirectoryName(packed.Folder)).Length==1,"Only final verified ZIP remains");
         }finally{Directory.Delete(folder,true);}
         Console.WriteLine("PASS explicit local export wire, duplicate content, file names, manifest and failure paths");
     }

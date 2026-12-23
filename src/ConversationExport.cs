@@ -43,9 +43,10 @@ namespace OutlookMailTicker
             int saved=0,duplicates=0,failed=0,number=0;
             long total=0;
             var known=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            var archiveRows=new List<ArchiveRow>();
             using(var stream=new FileStream(report,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
             using(var csv=new StreamWriter(stream,new UTF8Encoding(true))){
-                csv.WriteLine("Номер;Тип;Исходное имя;Дата письма;Тема;Результат;Файл;SHA-256;Размер, байт");csv.Flush();
+                csv.WriteLine(request.Archive?String.Join(";",ConversationArchive.Headers):"Номер;Тип;Исходное имя;Дата письма;Тема;Результат;Файл;SHA-256;Размер, байт");csv.Flush();
                 foreach(var record in request.Records){
                     number++;
                     string original=record.Index==0?record.Subject+".msg":record.Name;
@@ -66,7 +67,7 @@ namespace OutlookMailTicker
                         if(record.Index>0&&request.Deduplicate&&known.TryGetValue(digest,out path)){
                             File.Delete(temp);duplicates++;outcome="Дубликат";
                         }else{
-                            File.Move(temp,target);path=file;total+=size;saved++;outcome="Сохранён";
+                            File.Move(temp,target);path=request.Archive?(record.Index==0?"Письма/":"Вложения/")+file:file;total+=size;saved++;outcome="Сохранён";
                             if(record.Index>0&&request.Deduplicate)known[digest]=file;
                         }
                     }catch(Exception ex){
@@ -74,7 +75,8 @@ namespace OutlookMailTicker
                         failed++;outcome="Ошибка (0x"+unchecked((uint)ex.HResult).ToString("X8")+")";path="";
                         try{if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
                     }
-                    csv.WriteLine(String.Join(";",new[]{number.ToString(CultureInfo.InvariantCulture),Cell(record.Index==0?"MSG":"Вложение"),Cell(original),Cell(record.Date.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture)),Cell(record.Subject),Cell(outcome),Cell(path),Cell(digest),size.ToString(CultureInfo.InvariantCulture)}));csv.Flush();
+                    if(request.Archive){var row=new ArchiveRow(record,number,original,outcome,path,digest,size);archiveRows.Add(row);csv.WriteLine(String.Join(";",System.Linq.Enumerable.Select(row.Cells(),Cell)));}
+                    else csv.WriteLine(String.Join(";",new[]{number.ToString(CultureInfo.InvariantCulture),Cell(record.Index==0?"MSG":"Вложение"),Cell(original),Cell(record.Date.ToString("yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture)),Cell(record.Subject),Cell(outcome),Cell(path),Cell(digest),size.ToString(CultureInfo.InvariantCulture)}));csv.Flush();
                 }
             }
             // Only remove an empty staging directory; never recursively delete user data.
@@ -83,10 +85,11 @@ namespace OutlookMailTicker
             using(var stream=new FileStream(finish,FileMode.CreateNew,FileAccess.Write))
             using(var w=new StreamWriter(stream,new UTF8Encoding(true))){
                 w.WriteLine("Сохранено: "+saved+"; дубликаты: "+duplicates+"; ошибки: "+failed);
-                w.WriteLine(request.Partial?"Исходная переписка/реестр неполные; выгружены только доступные записи.":"Выгрузка запрошенных записей завершена.");
+                w.WriteLine(failed>0?"Ошибки при сохранении; результат неполный.":request.Partial?"Исходная переписка/реестр неполные; выгружены только доступные записи.":"Выгрузка запрошенных записей завершена.");
             }
+            string resultPath=request.Archive?ConversationArchive.Create(destination,archiveRows,request.Partial,failed):destination;
             File.Delete(status);
-            return new ExportResult(destination,saved,duplicates,failed);
+            return new ExportResult(resultPath,saved,duplicates,failed);
         }
         internal static string ValidateFolder(string path)
         {

@@ -22,6 +22,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify brand and independent tray icon resources
+        shell: powershell
+        run: |
+          if ((Get-FileHash src/Ticker.ico -Algorithm SHA256).Hash -ne '8ea2aef79bd8b47e9e2134b6cbe846e7b57bb89efd22656a3d3091b49d2b2b20') {
+            throw 'Ticker icon must match the approved Launcher asset.'
+          }
+          if ((Get-FileHash src/TrayEnvelope.ico -Algorithm SHA256).Hash -ne 'fd409040fa2298469d772b8a8f88561256f7493aa1a7d32e1890c0ba97f37c8f') {
+            throw 'The independent idle tray envelope must remain unchanged.'
+          }
+
       - name: Set up the compiler
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

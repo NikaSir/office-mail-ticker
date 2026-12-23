@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta011")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta012")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -110,6 +110,7 @@ namespace OutlookMailTicker
         private EventWaitHandle launcherReady, launcherStop;
         private readonly bool managedByLauncher;
         private readonly Icon icon;
+        private readonly Icon trayFallback;
         private readonly Font interfaceFont;
         private readonly Stopwatch animationClock;
         private readonly Stopwatch outlookClock;
@@ -235,7 +236,10 @@ namespace OutlookMailTicker
             };
 
             tray = new NotifyIcon { ContextMenuStrip = menu, Text = "Почта Outlook" };
-            trayAnimation = new TrayMailAnimation(tray, icon);
+            // The static brand icon belongs to windows and shortcuts, not the tray status.
+            trayFallback = TrayMailAnimation.LoadIcon("TrayEnvelope.ico", SystemInformation.SmallIconSize) ??
+                (Icon)SystemIcons.Application.Clone();
+            trayAnimation = new TrayMailAnimation(tray, trayFallback);
             tray.Visible = true;
             tray.DoubleClick += delegate { ShowUnread(); };
             window.LayoutSaveFailed += error => NotifyError("Не удалось сохранить положение или прозрачность плашки.", error);
@@ -1493,6 +1497,7 @@ namespace OutlookMailTicker
                 window.Dispose();
                 menu.Dispose();
                 interfaceFont.Dispose();
+                trayFallback.Dispose();
                 icon.Dispose();
             }
             base.Dispose(disposing);

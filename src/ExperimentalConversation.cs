@@ -27,8 +27,10 @@ namespace OutlookMailTicker
                     string value = Environment.GetEnvironmentVariable(Variable);
                     if (value != null)
                         return Allows(value);
+                    string documents=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                    if(String.IsNullOrEmpty(documents))return false;
                     using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
-                        return RegisteredOptIn(user,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Office Tools","Config","Add-in"));
+                        return RegisteredOptIn(user,Path.Combine(documents,"Office Tools","Config","Add-in"));
                 }
                 catch (SecurityException) { return false; }
                 catch (UnauthorizedAccessException) { return false; }

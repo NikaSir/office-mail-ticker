@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta009")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta010")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -35,6 +35,13 @@ namespace OutlookMailTicker
                 if (ExperimentalConversation.IsEnabled && (args.Length == 1 || (args.Length == 2 && int.TryParse(args[1], NumberStyles.None,
                     CultureInfo.InvariantCulture, out hostProcessId) && hostProcessId > 0)))
                     OutlookPaneWorker.Run(hostProcessId);
+                return;
+            }
+
+            if(args.Length>0&&String.Equals(args[0],ExportRequest.Switch,StringComparison.OrdinalIgnoreCase)){
+                int host;
+                if(ExperimentalConversation.IsEnabled&&args.Length==2&&int.TryParse(args[1],NumberStyles.None,CultureInfo.InvariantCulture,out host)&&host>0)
+                    ConversationExport.Run(host);
                 return;
             }
 

@@ -1,3 +1,7 @@
+## 0.4.56-beta010
+
+- Явная локальная выгрузка MSG и вложений через отдельный worker; индекс вложения, контроль содержимого, уникальная папка, реестр, отсутствие перезаписи. Обычная загрузка дерева без изменений.
+
 ## 0.4.56-beta009
 
 - On-demand local attachment registry worker protocol v3; ordinary tree v1/v2 unchanged; no file export.

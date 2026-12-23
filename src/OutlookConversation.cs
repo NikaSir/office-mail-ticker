@@ -213,7 +213,7 @@ namespace OutlookMailTicker
                                 }
                             }
                             if(hash.Length==0)partial=true;
-                            rows.Add(new PaneAttachment(node.Id,name,size,hash));
+                            rows.Add(new PaneAttachment(node.Id,name,size,hash,i));
                         }
                         catch(Exception error)
                         {

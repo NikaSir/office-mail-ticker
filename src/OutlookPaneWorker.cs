@@ -30,7 +30,7 @@ namespace OutlookMailTicker
             catch (UnauthorizedAccessException) { }
         }
 
-        private static object GetOutlookApplication(int hostProcessId)
+        internal static object GetOutlookApplication(int hostProcessId)
         {
             const string status = "Не удалось подключиться к открытому Outlook";
             try
@@ -95,7 +95,7 @@ namespace OutlookMailTicker
                 PaneConversation response;
                 try
                 {
-                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 },version==OutlookPaneProtocol.AttachmentVersion));
+                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 },(version==OutlookPaneProtocol.AttachmentVersion||version==OutlookPaneProtocol.IndexedAttachmentVersion)));
                 }
                 catch (Exception error)
                 {

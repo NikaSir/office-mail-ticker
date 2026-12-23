@@ -12,6 +12,8 @@ internal static class OutlookPaneProtocolTests
     {
         RequestResponseRoundTrip();
         AttachmentVersionRoundTrip();
+        ConversationExportTests.Run();
+        IndexedAttachmentRoundTrip();
         RejectInvalidFramesAndCycles();
         ConnectWhenOutlookIsOpenButNotRegistered();
         ReadSelectionsInOneWorker();
@@ -46,6 +48,19 @@ internal static class OutlookPaneProtocolTests
             Require(registry.Attachments.Length==2&&registry.Attachments[0].Name=="Документ.pdf"&&registry.Attachments[1].Hash==new string('b',64),"Registry must preserve distinct revisions and Unicode names.");
         }
         Require(OutlookReader.IsInlineImage("image001.png","signature@outlook")&&!OutlookReader.IsInlineImage("drawing.png",null)&&!OutlookReader.IsInlineImage("drawing.pdf","document"),"Only embedded images are filtered, not attached documents or ordinary images.");
+    }
+
+    private static void IndexedAttachmentRoundTrip(){
+        using(var input=new MemoryStream())using(var output=new MemoryStream()){
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB",4);input.Position=0;
+            OutlookPaneWorker.Serve(input,output,(mail,include)=>{
+                Require(include,"Indexed registry request");
+                var result=new OutlookConversationSnapshot(new[]{new OutlookConversationNode(1,null,mail,false)},1,null,OutlookReplyToStatus.None,false);
+                result.Attachments=new[]{new PaneAttachment(1,"a.pdf",10,"",3)};
+                return result;
+            });
+            output.Position=0;Require(OutlookPaneProtocol.ReadConversation(output,4).Attachments[0].Index==3,"Preserve actual COM ordinal");
+        }
     }
 
     private static void RequestResponseRoundTrip()
@@ -97,7 +112,7 @@ internal static class OutlookPaneProtocolTests
         using (var oversized = new MemoryStream(new byte[] { (byte)'Q', 1, 0xFF, 0xFF, 0xFF, 0x7F }))
             Reject(() => OutlookPaneProtocol.ReadRequest(oversized, out version));
 
-        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 4, 1, 0, 0, 0, 0 }))
+        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 5, 1, 0, 0, 0, 0 }))
             Reject(() => OutlookPaneProtocol.ReadRequest(wrongVersion, out version));
 
         using (var stream = new MemoryStream())

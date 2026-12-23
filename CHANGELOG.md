@@ -1,3 +1,7 @@
+## 0.4.56-beta009
+
+- On-demand local attachment registry worker protocol v3; ordinary tree v1/v2 unchanged; no file export.
+
 # История версий Outlook Mail Ticker
 
 Статус публикации и порядок получения сборки описаны в [регламенте выпуска](docs/RELEASES.md). Подробности ранних изменений приведены в [журнале проекта](docs/PROJECT_KNOWLEDGE.md).

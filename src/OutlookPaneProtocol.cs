@@ -8,6 +8,15 @@ namespace OutlookMailTicker
     internal enum PaneDirection { Unknown, Incoming, Outgoing }
     internal enum PaneReplyStatus { None, Confirmed, Outlook, Unavailable, Inferred }
 
+    internal sealed class PaneAttachment
+    {
+        internal readonly int NodeId;
+        internal readonly string Name, Hash;
+        internal readonly long Size;
+        internal PaneAttachment(int nodeId, string name, long size, string hash)
+        { NodeId=nodeId; Name=name; Size=size; Hash=hash??""; }
+    }
+
     internal sealed class PaneConversation
     {
         internal readonly string Status;
@@ -16,6 +25,8 @@ namespace OutlookMailTicker
         internal readonly int? ReplyToId;
         internal readonly PaneReplyStatus ReplyToStatus;
         internal readonly bool IsPartial;
+        internal PaneAttachment[] Attachments = new PaneAttachment[0];
+        internal bool AttachmentsPartial;
 
         internal PaneConversation(string status, PaneMessage[] nodes, int? selectedId, int? replyToId,
             PaneReplyStatus replyToStatus, bool isPartial)
@@ -79,6 +90,8 @@ namespace OutlookMailTicker
         internal const int MaximumNodes = 4096;
         internal const byte LegacyVersion = 1;
         internal const byte CurrentVersion = 2;
+        internal const byte AttachmentVersion = 3;
+        internal const int MaximumAttachments = 1024;
         private const byte Request = (byte)'Q';
         private const byte Response = (byte)'R';
         private const int MaximumIdLength = 4096;
@@ -137,6 +150,20 @@ namespace OutlookMailTicker
                     if (payload.Length > MaximumResponseLength)
                         throw InvalidFrame();
                 }
+                if (version == AttachmentVersion)
+                {
+                    if(conversation.Attachments.Length>MaximumAttachments)throw InvalidFrame();
+                    writer.Write(conversation.AttachmentsPartial);
+                    writer.Write(conversation.Attachments.Length);
+                    foreach(var attachment in conversation.Attachments)
+                    {
+                        if(attachment.NodeId<0 || attachment.Size<0 || String.IsNullOrEmpty(attachment.Name) ||
+                            (attachment.Hash.Length!=0 && (attachment.Hash.Length!=64 || !IsValidId(attachment.Hash)))) throw InvalidFrame();
+                        writer.Write(attachment.NodeId); WriteString(writer,attachment.Name);
+                        writer.Write(attachment.Size); WriteString(writer,attachment.Hash);
+                    }
+                }
+                if(payload.Length>MaximumResponseLength)throw InvalidFrame();
                 WriteFrame(output, Response, version, payload);
             }
         }
@@ -164,11 +191,26 @@ namespace OutlookMailTicker
                     var nodes = new PaneMessage[count];
                     for (int index = 0; index < count; index++)
                         nodes[index] = ReadNode(reader, version);
-                    if (payload.Position != payload.Length)
-                        throw InvalidFrame();
                     ValidateTree(nodes, selectedId, replyToId);
-                    return new PaneConversation(status, nodes, selectedId, replyToId,
-                        (PaneReplyStatus)replyStatus, isPartial);
+                    var result = new PaneConversation(status,nodes,selectedId,replyToId,(PaneReplyStatus)replyStatus,isPartial);
+                    if(version==AttachmentVersion)
+                    {
+                        result.AttachmentsPartial=ReadBoolean(reader);
+                        int length=reader.ReadInt32();
+                        if(length<0||length>MaximumAttachments)throw InvalidFrame();
+                        var ids=new HashSet<int>();foreach(var node in nodes)ids.Add(node.Id);
+                        result.Attachments=new PaneAttachment[length];
+                        for(int i=0;i<length;i++)
+                        {
+                            int nodeId=reader.ReadInt32(); string name=ReadString(reader,MaximumTextLength);
+                            long size=reader.ReadInt64(); string hash=ReadString(reader,64);
+                            if(!ids.Contains(nodeId)||size<0||String.IsNullOrEmpty(name)||
+                                (hash.Length!=0&&(hash.Length!=64||!IsValidId(hash))))throw InvalidFrame();
+                            result.Attachments[i]=new PaneAttachment(nodeId,name,size,hash);
+                        }
+                    }
+                    if(payload.Position!=payload.Length)throw InvalidFrame();
+                    return result;
                 }
             }
         }
@@ -199,7 +241,7 @@ namespace OutlookMailTicker
             writer.Write(node.IsReadConfirmed);
             writer.Write(node.ParentFromHeader);
             writer.Write(node.ParentInferred);
-            if (version == CurrentVersion)
+            if (version >= CurrentVersion)
             {
                 int meetingStatus = (int)node.MeetingStatus;
                 if (!ValidMeetingStatus(meetingStatus))
@@ -226,7 +268,7 @@ namespace OutlookMailTicker
             bool isReadConfirmed = ReadBoolean(reader);
             bool parentFromHeader = ReadBoolean(reader);
             bool parentInferred = ReadBoolean(reader);
-            int meetingStatus = version == CurrentVersion ? reader.ReadByte() : (int)ConversationMeetingStatus.None;
+            int meetingStatus = version >= CurrentVersion ? reader.ReadByte() : (int)ConversationMeetingStatus.None;
             if (!ValidMeetingStatus(meetingStatus))
                 throw InvalidFrame();
             return new PaneMessage(id, parentId, entryId, storeId, sender, subject, folder, date,
@@ -268,7 +310,7 @@ namespace OutlookMailTicker
 
         private static void WriteFrame(Stream output, byte type, byte version, MemoryStream payload)
         {
-            if (version != LegacyVersion && version != CurrentVersion)
+            if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion)
                 throw InvalidFrame();
             using (var writer = NewWriter(output))
             {
@@ -298,7 +340,7 @@ namespace OutlookMailTicker
                 if (first != type)
                     throw InvalidFrame();
                 version = reader.ReadByte();
-                if (version != LegacyVersion && version != CurrentVersion)
+                if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion)
                     throw InvalidFrame();
                 int count = reader.ReadInt32();
                 if (count <= 0 || count > limit)

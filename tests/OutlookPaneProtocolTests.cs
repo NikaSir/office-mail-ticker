@@ -28,6 +28,24 @@ internal static class OutlookPaneProtocolTests
             var request=OutlookPaneProtocol.ReadRequest(stream,out version);
             Require(version==3 && request.Item1=="AA" && request.Item2=="BB","Attachment request must be explicit and preserve item identity.");
         }
+        using(var input=new MemoryStream())
+        using(var output=new MemoryStream())
+        {
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB");
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB",3);
+            input.Position=0;int call=0;
+            OutlookPaneWorker.Serve(input,output,(mail,includeAttachments)=>{
+                Require(includeAttachments==(++call==2),"Attachment scan must run only when explicitly requested.");
+                var result=new OutlookConversationSnapshot(new[]{new OutlookConversationNode(1,null,mail,false)},1,null,OutlookReplyToStatus.None,false);
+                if(includeAttachments)result.Attachments=new[]{new PaneAttachment(1,"Документ.pdf",100,new string('a',64)),new PaneAttachment(1,"Документ.pdf",100,new string('b',64))};
+                return result;
+            });
+            output.Position=0;
+            Require(OutlookPaneProtocol.ReadConversation(output).Attachments.Length==0,"Normal tree must not carry attachment data.");
+            var registry=OutlookPaneProtocol.ReadConversation(output,3);
+            Require(registry.Attachments.Length==2&&registry.Attachments[0].Name=="Документ.pdf"&&registry.Attachments[1].Hash==new string('b',64),"Registry must preserve distinct revisions and Unicode names.");
+        }
+        Require(OutlookReader.IsInlineImage("image001.png","signature@outlook")&&!OutlookReader.IsInlineImage("drawing.png",null)&&!OutlookReader.IsInlineImage("drawing.pdf","document"),"Only embedded images are filtered, not attached documents or ordinary images.");
     }
 
     private static void RequestResponseRoundTrip()

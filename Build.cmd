@@ -48,7 +48,7 @@ if not exist "%compiler%" goto no_compiler
  "%src%\OutlookConversation.cs" "%src%\OutlookReadReceipts.cs" "%src%\OutlookConversationCommand.cs" ^
  "%src%\OutlookAddinInstaller.cs" "%src%\OneCOfficeSetup.cs" ^
  "%src%\OutlookLifecycle.cs" "%src%\OutlookLaunchPolicy.cs" "%src%\TrayMailAnimation.cs" ^
- "%src%\OutlookPaneProtocol.cs" "%src%\OutlookPaneWorker.cs" "%src%\OutlookPackageTrust.cs"
+ "%src%\OutlookPaneProtocol.cs" "%src%\OutlookPaneWorker.cs" "%src%\OutlookPackageTrust.cs" "%src%\ExportWire.cs" "%src%\ConversationExport.cs"
 if errorlevel 1 goto failed
 "%compiler%" %compilerArguments% /nologo /target:library /platform:anycpu /optimize+ /codepage:65001 ^
  /out:"%~dp0OfficeMailTicker.Addin.dll" %runtimeReference% ^

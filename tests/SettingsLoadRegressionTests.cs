@@ -506,7 +506,7 @@ internal static class SettingsLoadRegressionTests
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
             var title = FindControls(dialog).OfType<Label>().Single(label => label.Text == dialog.Text);
-            Require(title.Visible && title.Text == "Настройка ленты — демо" &&
+            Require(title.Visible && title.Text == "Настройки почтовой ленты — демо" &&
                 title.Parent.BackColor.ToArgb() == Color.FromArgb(255, 233, 168).ToArgb(),
                 "The NikaS settings header should show the demo title on the existing yellow background.");
             CheckSettingsHeaderAndTabs(dialog, title.Parent);
@@ -664,9 +664,12 @@ internal static class SettingsLoadRegressionTests
             var theme = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
             var speed = controls.OfType<NumericUpDown>().Single(input => input.AccessibleName == "Скорость, пикселей в секунду");
             var title = FindControls(dialog).OfType<Label>().Single(label => label.Text == dialog.Text);
-            Require(colorMode.Items.Cast<string>().SequenceEqual(new[] { "Светлая", "Тёмная", "Системная" }),
+            Require(colorMode.Items.Cast<string>().SequenceEqual(new[] { "Системная", "Светлая", "Тёмная" }),
                 "The settings should show the labels for all three color modes.");
 
+            Require(theme.Items.Cast<string>().SequenceEqual(new[] { "Office Tools", "Классическое" }), "Unified appearance names");
+            var opacity = controls.OfType<NumericUpDown>().Single(input => input.AccessibleName == "Непрозрачность фона, проценты");
+            Require(opacity.Value == 80, "20 percent legacy transparency must display as 80 percent opacity");
             speed.Value++;
             colorMode.SelectedItem = "Тёмная";
             if (!SystemInformation.HighContrast)
@@ -693,11 +696,13 @@ internal static class SettingsLoadRegressionTests
 
             var reset = FindControls(dialog).OfType<Button>().Single(button => button.Text == "Сбросить…");
             reset.ContextMenuStrip.Items[0].PerformClick();
-            Require(colorMode.SelectedIndex == (int)new TickerOptions().ColorMode,
+            Require((string)colorMode.SelectedItem == "Светлая",
                 "Resetting the display tab should restore the default color mode.");
 
             colorMode.SelectedItem = "Тёмная";
+            opacity.Value = 40;
             dialog.AcceptButton.PerformClick();
+            Require(dialog.ResultTransparency == 60, "40% opacity must round-trip to 60% legacy transparency");
             Require(dialog.Result != null && dialog.Result.ColorMode == TickerColorMode.Dark,
                 "Applying the color mode should put it in the resulting options.");
             File.WriteAllLines(path, dialog.Result.Serialize());
@@ -1158,7 +1163,7 @@ internal static class SettingsLoadRegressionTests
         using (var icon = new Icon(iconResource, new Size(32, 32)))
         using (Form dialog = OpenBuiltSettingsDialog(build, fixture, directory, font))
         {
-            Require(dialog.Text == "Настройка ленты", "The built settings should show the title without the demo suffix.");
+            Require(dialog.Text == "Настройки почтовой ленты", "The built settings should show the title without the demo suffix.");
             dialog.Icon = icon;
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();

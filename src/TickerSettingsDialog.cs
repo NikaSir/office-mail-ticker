@@ -40,8 +40,9 @@ namespace OutlookMailTicker
             Text = "Отмена", AutoSize = true, DialogResult = DialogResult.Cancel
         };
 
-        private readonly NikaSSettingsChoice theme = Choice("NikaS", "Классическое");
-        private readonly NikaSSettingsChoice colorMode = Choice("Светлая", "Тёмная", "Системная");
+        private readonly NikaSSettingsChoice theme = Choice("Office Tools", "Классическое");
+        private static readonly TickerColorMode[] DisplayColorModes = { TickerColorMode.System, TickerColorMode.Light, TickerColorMode.Dark };
+        private readonly NikaSSettingsChoice colorMode = Choice("Системная", "Светлая", "Тёмная");
         private readonly NikaSSettingsChoice visibility = Choice("При непрочитанных", "Всегда", "Скрыта");
         private readonly NikaSSettingsChoice view = Choice("Компактный", "Подробный", "Одна строка");
         private readonly NikaSSettingsChoice doubleClick = Choice("Список непрочитанных", "Перейти к письму в Outlook");
@@ -55,7 +56,7 @@ namespace OutlookMailTicker
             Anchor = AnchorStyles.Left, Margin = new Padding(8, 4, 3, 5)
         };
         private readonly NumericUpDown speed = Number(TickerOptions.MinimumSpeed, TickerOptions.MaximumSpeed);
-        private readonly NumericUpDown transparency = Number(0, TickerLayout.MaximumTransparency);
+        private readonly NumericUpDown transparency = Number(100 - TickerLayout.MaximumTransparency, 100);
         private readonly NumericUpDown minimumAge = Number(0, TickerOptions.MaximumAge);
         private readonly NumericUpDown maximumAge = Number(1, TickerOptions.MaximumAge);
         private readonly ListBox unreadColumns = new ListBox
@@ -213,7 +214,7 @@ namespace OutlookMailTicker
             draft = current.Copy();
             Font = interfaceFont;
             tabFont = new Font(interfaceFont.FontFamily, 11f, FontStyle.Bold, GraphicsUnit.Point);
-            Text = demo ? "Настройка ленты — демо" : "Настройка ленты";
+            Text = demo ? "Настройки почтовой ленты — демо" : "Настройки почтовой ленты";
             ClientSize = draft.Theme == TickerTheme.NikaS ? new Size(870, 642) : new Size(690, 545);
             MinimumSize = new Size(470, 370);
             AutoScaleDimensions = new SizeF(96, 96);
@@ -267,7 +268,7 @@ namespace OutlookMailTicker
             {
                 if (colorMode.SelectedIndex < 0)
                     return;
-                draft.ColorMode = (TickerColorMode)colorMode.SelectedIndex;
+                draft.ColorMode = DisplayColorModes[colorMode.SelectedIndex];
                 RefreshSystemColorMode();
             };
             transparency.ValueChanged += delegate { sample.Invalidate(); };
@@ -461,7 +462,7 @@ namespace OutlookMailTicker
             table.Padding = new Padding(18, 12, 18, 12);
             theme.AccessibleName = "Оформление";
             colorMode.AccessibleName = "Цветовой режим";
-            AddWideRow(table, AppearanceHeading("Вид и поведение"));
+            AddWideRow(table, AppearanceHeading("Внешний вид"));
             AddRow(table, theme.AccessibleName, theme);
             AddRow(table, colorMode.AccessibleName, colorMode);
             AddRow(table, "Показывать строку", visibility);
@@ -469,11 +470,11 @@ namespace OutlookMailTicker
             AddRow(table, "Двойной щелчок", doubleClick);
             alwaysOnTop.Margin = new Padding(8, 3, 3, 3);
             AddWideRow(table, alwaysOnTop);
-            AddWideRow(table, AppearanceHeading("Скорость и прозрачность"));
+            AddWideRow(table, AppearanceHeading("Скорость и фон"));
             speed.AccessibleName = "Скорость, пикселей в секунду";
-            transparency.AccessibleName = "Прозрачность фона, проценты";
+            transparency.AccessibleName = "Непрозрачность фона, проценты";
             AddRow(table, "Скорость", WithUnit(speed, "пикс/с"));
-            AddRow(table, "Прозрачность фона", WithUnit(transparency, "%"));
+            AddRow(table, "Непрозрачность фона", WithUnit(transparency, "%"));
             AddWideRow(table, AppearanceHeading("Размер и положение"));
             placement.AccessibleName = "Размер и положение";
             AddRow(table, "Размещение", placement);
@@ -1448,12 +1449,12 @@ namespace OutlookMailTicker
         private void LoadDisplay(TickerOptions values, int backgroundTransparency)
         {
             theme.SelectedIndex = values.Theme == TickerTheme.Classic ? 1 : 0;
-            colorMode.SelectedIndex = (int)values.ColorMode;
+            colorMode.SelectedIndex = Array.IndexOf(DisplayColorModes, values.ColorMode);
             visibility.SelectedIndex = (int)values.Visibility;
             view.SelectedIndex = (int)values.View;
             doubleClick.SelectedIndex = (int)values.DoubleClick;
             speed.Value = values.Speed;
-            transparency.Value = Math.Max(0, Math.Min(TickerLayout.MaximumTransparency, backgroundTransparency));
+            transparency.Value = 100 - Math.Max(0, Math.Min(TickerLayout.MaximumTransparency, backgroundTransparency));
             alwaysOnTop.Checked = values.AlwaysOnTop;
             autoDock.Checked = values.AutoDock;
             placement.SelectedIndex = (int)PlacementAction.Current;
@@ -1597,7 +1598,7 @@ namespace OutlookMailTicker
                 draft.ExcludedFolders[index] = (TickerFolder)folders.Items[index];
 
             Result = draft;
-            ResultTransparency = (int)transparency.Value;
+            ResultTransparency = 100 - (int)transparency.Value;
             ResultPlacement = (PlacementAction)placement.SelectedIndex;
             DialogResult = DialogResult.OK;
         }
@@ -1664,7 +1665,7 @@ namespace OutlookMailTicker
             Graphics graphics = paint.Graphics;
             bool palette = UsesNikaSPalette;
             float scale = graphics.DpiX / 96f;
-            int panelAlpha = MailCardAppearance.RibbonAlpha((int)transparency.Value);
+            int panelAlpha = MailCardAppearance.RibbonAlpha(100 - (int)transparency.Value);
             DrawSampleRibbon(graphics, panelAlpha, scale);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;

@@ -141,7 +141,7 @@ internal static class TickerOpacityTests
                     if (preview.GetPixel(0, 0).ToArgb() != Color.Red.ToArgb())
                         throw new InvalidOperationException("The opaque preview should show the selected ribbon color.");
 
-                    transparency.Value = 90;
+                    transparency.Value = 10;
                     sample.DrawToBitmap(preview, bounds);
                     Color checkerBackground = SystemInformation.HighContrast ? SystemColors.Window : NikaSColors.Surface;
                     Color actual = preview.GetPixel(0, 0);

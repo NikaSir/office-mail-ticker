@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta015")]
+[assembly: AssemblyInformationalVersion(OutlookMailTicker.TickerApplicationInfo.Version)]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -17,6 +17,11 @@ using Timer = System.Windows.Forms.Timer;
 
 namespace OutlookMailTicker
 {
+    internal static class TickerApplicationInfo
+    {
+        internal const string Version = "0.4.56-beta015";
+    }
+
     internal static class Program
     {
         [STAThread]

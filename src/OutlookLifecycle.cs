@@ -163,7 +163,7 @@ namespace OutlookMailTicker
             {
                 CheckLaunchRequest(stillRequested);
                 // Let the Outlook COM server use foreground activation from the menu click.
-                CoAllowSetForegroundWindow(application, IntPtr.Zero);
+                AllowForeground(application);
                 ActivateExplorer(application, stillRequested);
                 return true;
             }
@@ -171,6 +171,12 @@ namespace OutlookMailTicker
             {
                 OutlookReader.Release(application);
             }
+        }
+
+        // User-initiated activation only. Windows remains responsible for foreground policy.
+        internal static void AllowForeground(object application)
+        {
+            if(application!=null&&Marshal.IsComObject(application))CoAllowSetForegroundWindow(application,IntPtr.Zero);
         }
 
         internal static void ActivateExplorer(object application, Func<bool> stillRequested)

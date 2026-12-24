@@ -65,8 +65,8 @@ internal static class DemoSmoke
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
                 Environment.GetEnvironmentVariable("TICKER_CI_EXTENSION_SMOKE") == "1")
                 VerifyRegistrationLifecycle(executable);
-            VerifyDisabledCommand(executable, "--outlook-conversation 00 00");
-            VerifyDisabledCommand(executable, "--outlook-tree-pane");
+            VerifyDisabledCommand(executable, "--outlook-conversation 00 00", 0);
+            VerifyDisabledCommand(executable, "--outlook-tree-pane", 42);
             RunDemo(executable, null, false);
             WindowRectangle moved = RunDemo(executable, null, true);
             RunDemo(executable, moved, true);
@@ -134,7 +134,7 @@ internal static class DemoSmoke
         }
     }
 
-    private static void VerifyDisabledCommand(string executable, string arguments)
+    private static void VerifyDisabledCommand(string executable, string arguments, int expected)
     {
         var launch = new ProcessStartInfo(executable, arguments)
         {
@@ -146,8 +146,8 @@ internal static class DemoSmoke
         {
             try
             {
-                Require(process.WaitForExit(ExitTimeoutMilliseconds) && process.ExitCode == 0,
-                    "Normal mode must exit immediately for experimental command " + arguments);
+                Require(process.WaitForExit(ExitTimeoutMilliseconds) && process.ExitCode == expected,
+                    "Normal mode must exit immediately with an explicit refusal for experimental command " + arguments);
                 Require(OutlookIsStopped(), "A disabled experimental command started Outlook.");
             }
             finally

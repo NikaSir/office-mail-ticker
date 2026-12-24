@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using OutlookMailTicker;
 
-internal static class OutlookPaneProtocolTests
+public static class OutlookPaneProtocolTests
 {
     internal static void Run()
     {
@@ -19,6 +19,7 @@ internal static class OutlookPaneProtocolTests
         ReadSelectionsInOneWorker();
         ReadFromPackagedWorker();
         WorkerRefusalHasExitCode();
+        UserRequestedMessageActivation();
         Console.WriteLine("PASS Outlook pane framing, model and executable worker");
     }
 
@@ -242,6 +243,30 @@ internal static class OutlookPaneProtocolTests
                     "Worker preference refusal must have a distinct exit code.");
             }finally{if(!child.HasExited)child.Kill();}
         }
+    }
+
+    private static void UserRequestedMessageActivation()
+    {
+        var item=new FocusItemProbe();
+        OutlookReader.DisplayAndActivateItem(item);
+        Require(item.DisplayCount==1&&!item.Modal&&item.GetInspector.Activations==1&&item.GetInspector.WindowState==2,
+            "Explicit open must display non-modal, restore minimized inspector and activate the exact item.");
+        var normal=new FocusWindowProbe{WindowState=0};
+        OutlookReader.RestoreAndActivate(normal);
+        Require(normal.WindowState==0&&normal.Activations==1,"Maximized window must remain maximized.");
+    }
+
+    public sealed class FocusItemProbe
+    {
+        public readonly FocusWindowProbe GetInspector=new FocusWindowProbe{WindowState=1};
+        public int DisplayCount; public bool Modal;
+        public void Display(bool modal){DisplayCount++;Modal=modal;}
+    }
+    public sealed class FocusWindowProbe
+    {
+        public int WindowState {get;set;}
+        public int Activations;
+        public void Activate(){if(WindowState==1)throw new InvalidOperationException("Minimized window");Activations++;}
     }
 
     private static void Reject(Action action)

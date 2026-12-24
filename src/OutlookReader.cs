@@ -364,7 +364,7 @@ namespace OutlookMailTicker
 
         internal void Open(MailPreview message)
         {
-            WithItem(message, (application, item) => ((dynamic)item).Display(false));
+            WithItem(message, (application, item) => { OutlookLifecycle.AllowForeground(application); DisplayAndActivateItem(item); });
         }
 
         internal void Focus(MailPreview message)
@@ -990,6 +990,7 @@ namespace OutlookMailTicker
             object explorer = null;
             try
             {
+                OutlookLifecycle.AllowForeground(application);
                 folder = ((dynamic)item).Parent;
                 explorer = ((dynamic)application).ActiveExplorer();
                 if (explorer == null)
@@ -1004,7 +1005,7 @@ namespace OutlookMailTicker
 
                 ((dynamic)explorer).ClearSelection();
                 ((dynamic)explorer).AddToSelection((dynamic)item);
-                ((dynamic)explorer).Activate();
+                RestoreAndActivate(explorer);
                 return;
             }
             catch (COMException)
@@ -1017,7 +1018,26 @@ namespace OutlookMailTicker
                 Release(folder);
             }
 
-            ((dynamic)item).Display(false);
+            DisplayAndActivateItem(item);
+        }
+
+        // Display(false) alone does not activate the newly opened Inspector.
+        // Activate only the exact item selected by the user's action.
+        internal static void DisplayAndActivateItem(object item)
+        {
+            object inspector=null;
+            try{
+                ((dynamic)item).Display(false);
+                inspector=((dynamic)item).GetInspector;
+                if(inspector!=null)RestoreAndActivate(inspector);
+            }
+            finally{Release(inspector);}
+        }
+
+        internal static void RestoreAndActivate(object window)
+        {
+            if(((dynamic)window).WindowState==1)((dynamic)window).WindowState=2;
+            ((dynamic)window).Activate();
         }
 
         private static object ReadOptionalValue(object row, string propertyName)

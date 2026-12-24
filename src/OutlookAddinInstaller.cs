@@ -18,7 +18,6 @@ namespace OutlookMailTicker
         private const string PaneProgId = "NikaS.OutlookMailTicker.TreePane";
         private const string PaneClassId = "{7A3AB40E-9844-4D0A-AB88-EEC48ECB3685}";
         private const string PaneClassName = ProgId + ".OutlookPaneControl";
-        private const string ControlCategory = @"Implemented Categories\{40FC6ED4-2438-11CF-A3DB-080036F12502}";
         private const string AssemblyIdentity = "OfficeMailTicker.Addin";
         private const string DllName = AssemblyIdentity + ".dll";
         private const string LegacyDllName = ProgId + ".dll";
@@ -36,14 +35,14 @@ namespace OutlookMailTicker
         private const string UnifiedProgId = @"Software\Classes\OfficeTools.Addin.Outlook";
         private const string UnifiedJournal = @"Software\OfficeTools\Addin\Transaction\Outlook";
 
-        // Stable v1 control protocol. Status is read-only and never opens Outlook.
+        // Legacy cleanup protocol v1. Status is read-only; new installations belong to Office Tools Add-in.
         // 0 mutation completed; 20 absent; 21 exact and enabled; 22 other owned/disabled;
         // 23 foreign/unified conflict; 24 invalid package or operation error; 25 busy; 26 invalid syntax.
         internal static int Manage(string[] args, string executablePath)
         {
             if (args == null || args.Length != 2 ||
                 !string.Equals(args[0], "--conversation-extension", StringComparison.OrdinalIgnoreCase) ||
-                (args[1] != "status" && args[1] != "enable" && args[1] != "remove"))
+                (args[1] != "status" && args[1] != "remove"))
                 return 26;
             try
             {
@@ -63,10 +62,7 @@ namespace OutlookMailTicker
                             int state = InspectRegistrations(user64, user32, package, source);
                             if (args[1] == "status" || state == 23) { result = state; return; }
                             if (ApplicationsRunning()) { result = 25; return; }
-                            if (args[1] == "enable")
-                                InstallCore(package.ExePath);
-                            else
-                                UninstallCore();
+                            UninstallCore();
                             result = 0;
                         }
                     });
@@ -175,87 +171,6 @@ namespace OutlookMailTicker
                     string.Equals(key.GetValue("") as string, "mscoree.dll", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static void InstallCore(string executablePath)
-        {
-            using (var package = OutlookPackageTrust.OpenVerifiedTicker(executablePath))
-            using (var source = package.OpenVerifiedAddin(Path.Combine(Path.GetDirectoryName(package.ExePath), DllName)))
-            using (var user64 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
-            using (var user32 = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry32))
-            {
-                RequireClosed();
-                // Class IDs are redirected. ProgIDs, Outlook discovery and our settings are shared.
-                var previous = new[]
-                {
-                    RegistryRegistration.Capture(user64, PaneClassPath),
-                    RegistryRegistration.Capture(user32, PaneClassPath),
-                    RegistryRegistration.Capture(user64, PaneProgIdPath),
-                    RegistryRegistration.Capture(user64, SettingsPath),
-                    RegistryRegistration.Capture(user64, ClassPath),
-                    RegistryRegistration.Capture(user32, ClassPath),
-                    RegistryRegistration.Capture(user64, ProgIdPath),
-                    RegistryRegistration.Capture(user64, AddinPath)
-                };
-                string assemblyName;
-                string deployed = Deploy(source, out assemblyName);
-                using (package.OpenVerifiedAddin(deployed))
-                {
-                    RequireClosed();
-                    Register(user64, user32, previous, package.ExePath, assemblyName, new Uri(deployed).AbsoluteUri);
-                }
-            }
-        }
-
-        private static void Register(RegistryKey user64, RegistryKey user32, RegistryRegistration[] previous,
-            string ticker, string assemblyName, string codeBase)
-        {
-            int changing = 0;
-            try
-            {
-                changing++;
-                RegisterClass(user64, PaneClassPath, PaneClassName, PaneProgId, assemblyName, codeBase, true);
-                changing++;
-                RegisterClass(user32, PaneClassPath, PaneClassName, PaneProgId, assemblyName, codeBase, true);
-                changing++;
-                RegisterProgId(user64, PaneProgIdPath, PaneClassName, PaneClassId);
-                changing++;
-                using (var key = CreateOwnedKey(user64, SettingsPath))
-                {
-                    key.SetValue("TickerPath", ticker);
-                    key.SetValue(ExperimentalConversation.EnabledValue, 1, RegistryValueKind.DWord);
-                }
-
-                // A previous Outlook registration may already be enabled. Switch it after the pane is available.
-                changing++;
-                RegisterClass(user64, ClassPath, ClassName, ProgId, assemblyName, codeBase, false);
-                changing++;
-                RegisterClass(user32, ClassPath, ClassName, ProgId, assemblyName, codeBase, false);
-                changing++;
-                RegisterProgId(user64, ProgIdPath, ClassName, ClassId);
-                changing++;
-                using (var key = CreateOwnedKey(user64, AddinPath))
-                {
-                    key.SetValue("FriendlyName", "Office Tools — Дерево переписки");
-                    key.SetValue("Description", "Показывает дерево переписки выбранного письма в классическом Outlook.");
-                    key.SetValue("LoadBehavior", 3, RegistryValueKind.DWord);
-                }
-                RequireClosed();
-            }
-            catch (Exception error)
-            {
-                var failures = new List<Exception>();
-                while (changing > 0)
-                {
-                    try { previous[--changing].Restore(); }
-                    catch (Exception rollbackError) { failures.Add(rollbackError); }
-                }
-                if (failures.Count == 0)
-                    throw;
-                failures.Insert(0, error);
-                throw new InvalidOperationException("Не удалось установить надстройку и восстановить прежнюю регистрацию.",
-                    new AggregateException(failures));
-            }
-        }
-
         private static void UninstallCore()
         {
             RequireClosed();
@@ -300,7 +215,7 @@ namespace OutlookMailTicker
                 try { acquired = gate.WaitOne(0); }
                 catch (AbandonedMutexException) { acquired = true; }
                 if (!acquired)
-                    throw new InvalidOperationException("Установка или удаление дерева переписки уже выполняется.");
+                    throw new InvalidOperationException("Удаление или проверка прежнего дерева переписки уже выполняется.");
                 try { change(); }
                 finally { gate.ReleaseMutex(); }
             }
@@ -425,100 +340,6 @@ namespace OutlookMailTicker
             {
                 string actual = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
                 return string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
-        private static string Deploy(FileStream input, out string assemblyName)
-        {
-            using (var sha = SHA256.Create())
-            {
-                AssemblyName assembly = AssemblyName.GetAssemblyName(input.Name);
-                if (!string.Equals(assembly.Name, AssemblyIdentity, StringComparison.Ordinal) ||
-                    assembly.Version < MinimumPaneAddinVersion)
-                    throw new InvalidOperationException(
-                        "Файл надстройки Outlook не соответствует комплекту Ленты. Распакуйте архив целиком.");
-                assemblyName = assembly.FullName;
-                string hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
-                string directory = SettingsFile.GetPath(Path.Combine("OutlookAddin", hash));
-                if (directory == null)
-                    throw new IOException("Папка локальных данных пользователя недоступна.");
-                OutlookPackageTrust.EnsureLocalDirectory(directory);
-                string destination = Path.Combine(directory, DllName);
-                FileAttributes? attributes = ReadAttributes(destination);
-                if (attributes.HasValue)
-                {
-                    if ((attributes.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0)
-                        throw new OutlookPackageTrustException();
-                    using (var existing = File.OpenRead(destination))
-                        if (hash == BitConverter.ToString(sha.ComputeHash(existing)).Replace("-", ""))
-                            return destination;
-                }
-
-                string staged = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    input.Position = 0;
-                    using (var output = File.Open(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                        input.CopyTo(output);
-                    if (File.Exists(destination))
-                        File.Replace(staged, destination, null);
-                    else
-                        File.Move(staged, destination);
-                    return destination;
-                }
-                finally
-                {
-                    if (File.Exists(staged))
-                        File.Delete(staged);
-                }
-            }
-        }
-
-        private static void RegisterClass(RegistryKey root, string path, string className, string programId,
-            string assembly, string codeBase, bool control)
-        {
-            using (var key = CreateOwnedKey(root, path))
-            using (var progId = key.CreateSubKey("ProgID"))
-            using (var server = key.CreateSubKey("InprocServer32"))
-            {
-                key.SetValue("", className);
-                progId.SetValue("", programId);
-                server.SetValue("", "mscoree.dll");
-                server.SetValue("ThreadingModel", control ? "Apartment" : "Both");
-                server.SetValue("Class", className);
-                server.SetValue("Assembly", assembly);
-                server.SetValue("RuntimeVersion", "v4.0.30319");
-                server.SetValue("CodeBase", codeBase);
-                if (control)
-                {
-                    using (key.CreateSubKey("Control")) { }
-                    using (key.CreateSubKey(ControlCategory)) { }
-                }
-            }
-        }
-
-        private static void RegisterProgId(RegistryKey root, string path, string className, string classId)
-        {
-            using (var key = CreateOwnedKey(root, path))
-            using (var clsid = key.CreateSubKey("CLSID"))
-            {
-                key.SetValue("", className);
-                clsid.SetValue("", classId);
-            }
-        }
-
-        private static RegistryKey CreateOwnedKey(RegistryKey root, string path)
-        {
-            var key = root.CreateSubKey(path);
-            try
-            {
-                key.SetValue(OwnerValue, ClassId);
-                return key;
-            }
-            catch
-            {
-                key.Dispose();
-                throw;
             }
         }
 

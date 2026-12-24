@@ -7,8 +7,9 @@ using Microsoft.Win32;
 
 namespace OutlookMailTicker
 {
-    // Test-only process override. The old user-wide environment flag is deliberately ignored.
-    // The persistent opt-in is written only by the explicit extension enable operation.
+    // Authorization for the standard unified tree, with read-only compatibility
+    // for registrations created by old releases. The per-process override exists
+    // for CI/demo; no new standalone tree can be installed from this package.
     internal static class ExperimentalConversation
     {
         internal const string Variable = "OFFICE_MAIL_TICKER_TEST_CONVERSATION";

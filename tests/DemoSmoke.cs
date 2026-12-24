@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32;
 
 internal static class DemoSmoke
 {
@@ -51,6 +52,7 @@ internal static class DemoSmoke
         {
             VerifyControl(executable, "--conversation-extension status", 20);
             VerifyControl(executable, "--conversation-extension invalid", 26);
+            VerifyControl(executable, "--conversation-extension enable", 26);
             string manifest = Path.Combine(Path.GetDirectoryName(executable), "OfficeMailTicker.integrity");
             byte[] bytes = File.ReadAllBytes(manifest);
             try
@@ -58,7 +60,7 @@ internal static class DemoSmoke
                 byte[] damaged = (byte[])bytes.Clone(); damaged[8] ^= 1;
                 File.WriteAllBytes(manifest, damaged);
                 VerifyControl(executable, "--conversation-extension status", 24);
-                VerifyControl(executable, "--conversation-extension enable", 24);
+                VerifyControl(executable, "--conversation-extension enable", 26);
                 VerifyControl(executable, "--conversation-extension remove", 24);
             }
             finally { File.WriteAllBytes(manifest, bytes); }
@@ -99,25 +101,51 @@ internal static class DemoSmoke
                 {
                     try
                     {
-                        VerifyControl(executable, prefix + "enable", 25, name != "OUTLOOK.exe");
+                        VerifyControl(executable, prefix + "enable", 26, name != "OUTLOOK.exe");
                         VerifyControl(executable, prefix + "remove", 25, name != "OUTLOOK.exe");
                         VerifyControl(executable, prefix + "status", 20, name != "OUTLOOK.exe");
                     }
                     finally { if (!running.HasExited) { running.Kill(); running.WaitForExit(); } }
                 }
             }
-            try
+            // On the explicitly isolated CI runner, exercise the real cleanup command
+            // against an owned obsolete discovery/setting registration. Do not install
+            // or activate a COM class; the legacy creation path has been retired.
+            const string addin = @"Software\Microsoft\Office\Outlook\Addins\NikaS.OutlookMailTicker.Addin";
+            const string settings = @"Software\NikaS\OutlookMailTicker\OutlookAddin";
+            const string owner = "NikaSOutlookMailTickerOwner";
+            const string ownerId = "{18BB805B-78F9-46FB-81B9-B52BF73BDA16}";
+            using (var root = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
             {
-                VerifyControl(executable, prefix + "enable", 0);
-                VerifyControl(executable, prefix + "status", 21);
-                VerifyControl(executable, prefix + "enable", 0);
-                VerifyControl(executable, prefix + "status", 21);
-            }
-            finally
-            {
-                VerifyControl(executable, prefix + "remove", 0);
-                VerifyControl(executable, prefix + "status", 20);
-                VerifyControl(executable, prefix + "remove", 0);
+                foreach (string path in new[] { addin, settings })
+                    using (var existing = root.OpenSubKey(path))
+                        Require(existing == null, "CI fixture refuses to overwrite an existing registration.");
+                bool fixtureAddin = false, fixtureSettings = false;
+                try
+                {
+                    using (var key = root.CreateSubKey(addin))
+                    {
+                        fixtureAddin = true;
+                        key.SetValue(owner, ownerId);
+                        key.SetValue("LoadBehavior", 0, RegistryValueKind.DWord);
+                    }
+                    using (var key = root.CreateSubKey(settings))
+                    {
+                        fixtureSettings = true;
+                        key.SetValue(owner, ownerId);
+                    }
+                    VerifyControl(executable, prefix + "status", 22);
+                    VerifyControl(executable, prefix + "enable", 26);
+                    VerifyControl(executable, prefix + "status", 22);
+                    VerifyControl(executable, prefix + "remove", 0);
+                    VerifyControl(executable, prefix + "status", 20);
+                    VerifyControl(executable, prefix + "remove", 0);
+                }
+                finally
+                {
+                    if (fixtureAddin) root.DeleteSubKeyTree(addin, false);
+                    if (fixtureSettings) root.DeleteSubKeyTree(settings, false);
+                }
             }
         }
         finally { Directory.Delete(scratch, true); }

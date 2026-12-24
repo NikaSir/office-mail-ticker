@@ -562,8 +562,8 @@ namespace OutlookMailTicker
                 moveFieldUp, moveFieldDown, tips, "Папка отображается последней.");
             ordering.Controls.Add(columns, 0, 0);
             ordering.Controls.Add(fields, 1, 0);
-            bool experimental = ExperimentalConversation.IsEnabled;
-            if (!experimental)
+            bool treeEnabled = ExperimentalConversation.IsEnabled;
+            if (!treeEnabled)
             {
                 fields.Visible = false;
                 ordering.SetCellPosition(fields, new TableLayoutPanelCellPosition(0, 1));
@@ -572,7 +572,7 @@ namespace OutlookMailTicker
             AddWideRow(table, ordering);
 
             TabPage page = MakePage("Письма", table);
-            if (experimental)
+            if (treeEnabled)
             {
                 page.SizeChanged += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
                 page.DpiChangedAfterParent += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };

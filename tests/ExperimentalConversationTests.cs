@@ -62,8 +62,8 @@ internal static class ExperimentalConversationTests
                 }
             }
             Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, "0");
-            Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "enable" }, "nonexistent.exe") == 24,
-                "Invalid package must reject even an explicit enable command before registration.");
+            Require(OutlookAddinInstaller.Manage(new[] { "--conversation-extension", "enable" }, "nonexistent.exe") == 26,
+                "Retired enable must be refused before touching package or registration.");
         }
         finally { Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, previous); }
     }
@@ -153,7 +153,7 @@ internal static class ExperimentalConversationTests
                     unified.SetValue("LoadBehavior", 0);
                     Require(!ExperimentalConversation.RegisteredOptIn(user64), "Disabled unified registration is off.");
                 }
-                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Standalone add-in installation still conflicts with unified registration.");
+                Require(OutlookAddinInstaller.OwnershipState(user64,user32) == 23, "Legacy cleanup still rejects conflict with unified registration.");
             }
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(scratch,false); }

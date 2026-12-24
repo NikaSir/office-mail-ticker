@@ -362,14 +362,21 @@ namespace OutlookMailTicker
             }
         }
 
-        internal void Open(MailPreview message)
+        internal bool Open(MailPreview message, bool maximize)
         {
-            WithItem(message, (application, item) => { OutlookLifecycle.AllowForeground(application); DisplayAndActivateItem(item); });
+            bool activated = false;
+            WithItem(message, (application, item) => {
+                OutlookLifecycle.AllowForeground(application);
+                activated = DisplayAndActivateItem(item, maximize, application);
+            });
+            return activated;
         }
 
-        internal void Focus(MailPreview message)
+        internal bool Focus(MailPreview message, bool maximizeInspector)
         {
-            WithItem(message, FocusItem);
+            bool activated = false;
+            WithItem(message, (application, item) => activated = FocusItem(application, item, maximizeInspector));
+            return activated;
         }
 
         internal string ReadPreview(MailPreview message, CancellationToken token)
@@ -984,7 +991,7 @@ namespace OutlookMailTicker
             }
         }
 
-        private static void FocusItem(object application, object item)
+        private static bool FocusItem(object application, object item, bool maximizeInspector)
         {
             object folder = null;
             object explorer = null;
@@ -1005,8 +1012,7 @@ namespace OutlookMailTicker
 
                 ((dynamic)explorer).ClearSelection();
                 ((dynamic)explorer).AddToSelection((dynamic)item);
-                RestoreAndActivate(explorer);
-                return;
+                return RestoreAndActivate(explorer);
             }
             catch (COMException)
             {
@@ -1018,27 +1024,90 @@ namespace OutlookMailTicker
                 Release(folder);
             }
 
-            DisplayAndActivateItem(item);
+            return DisplayAndActivateItem(item, maximizeInspector, application);
         }
 
         // Display(false) alone does not activate the newly opened Inspector.
-        // Activate only the exact item selected by the user's action.
-        internal static void DisplayAndActivateItem(object item)
+        // Use only the exact Inspector; never search for an arbitrary Outlook frame.
+        internal static bool DisplayAndActivateItem(object item, bool maximize = false, object application = null)
         {
             object inspector=null;
             try{
                 ((dynamic)item).Display(false);
                 inspector=((dynamic)item).GetInspector;
-                if(inspector!=null)RestoreAndActivate(inspector);
+                if(inspector==null)throw new InvalidOperationException("Outlook не вернул окно письма.");
+                // Display can create the window after the first permission request.
+                OutlookLifecycle.AllowForeground(application);
+                return RestoreAndActivate(inspector, maximize);
             }
             finally{Release(inspector);}
         }
 
-        internal static void RestoreAndActivate(object window)
+        internal static bool RestoreAndActivate(object window, bool maximize = false)
         {
-            if(((dynamic)window).WindowState==1)((dynamic)window).WindowState=2;
+            IntPtr root = ExactWindow(window);
+            int state = ((dynamic)window).WindowState;
+            if (maximize && state != 0)
+                ((dynamic)window).WindowState = 0;
+            else if (state == 1)
+                ((dynamic)window).WindowState = RestoreToMaximized(root) ? 0 : 2;
             ((dynamic)window).Activate();
+            // The COM activation is the fallback on Outlook versions without IOleWindow.
+            // If available, verify foreground and request it only for this exact window.
+            if (root == IntPtr.Zero) root = ExactWindow(window);
+            if (root == IntPtr.Zero) return true;
+            if (GetForegroundWindow() == root) return true;
+            if (IsWindow(root) && IsWindowEnabled(root)) SetForegroundWindow(root);
+            return GetForegroundWindow() == root;
         }
+
+        [ComImport, Guid("00000114-0000-0000-C000-000000000046"),
+            InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IOleWindow
+        {
+            [PreserveSig] int GetWindow(out IntPtr handle);
+            [PreserveSig] int ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
+        }
+
+        private static IntPtr ExactWindow(object window)
+        {
+            if (!Marshal.IsComObject(window)) return IntPtr.Zero;
+            try
+            {
+                var ole = window as IOleWindow;
+                IntPtr handle;
+                if (ole != null && ole.GetWindow(out handle) == 0 && handle != IntPtr.Zero)
+                {
+                    IntPtr root = GetAncestor(handle, 2);
+                    if (IsWindow(root)) return root;
+                }
+            }
+            catch (COMException) { }
+            catch (InvalidCastException) { }
+            return IntPtr.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowPlacement
+        {
+            internal int Length, Flags, ShowCommand;
+            internal System.Drawing.Point MinPosition, MaxPosition;
+            internal System.Drawing.Rectangle NormalPosition;
+        }
+
+        private static bool RestoreToMaximized(IntPtr handle)
+        {
+            if (handle == IntPtr.Zero) return false;
+            var placement = new WindowPlacement { Length = Marshal.SizeOf(typeof(WindowPlacement)) };
+            return GetWindowPlacement(handle, ref placement) && (placement.Flags & 2) != 0;
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle, uint flags);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr handle, ref WindowPlacement placement);
 
         private static object ReadOptionalValue(object row, string propertyName)
         {

@@ -254,6 +254,12 @@ public static class OutlookPaneProtocolTests
         var normal=new FocusWindowProbe{WindowState=0};
         OutlookReader.RestoreAndActivate(normal);
         Require(normal.WindowState==0&&normal.Activations==1,"Maximized window must remain maximized.");
+        var asIs=new FocusWindowProbe{WindowState=2};
+        OutlookReader.RestoreAndActivate(asIs);
+        Require(asIs.WindowState==2&&asIs.Activations==1,"As-is must preserve a normal window.");
+        var maximize=new FocusItemProbe();
+        Require(OutlookReader.DisplayAndActivateItem(maximize,true)&&maximize.GetInspector.WindowState==0&&
+            maximize.GetInspector.Activations==1,"Explicit maximize applies only to the selected inspector.");
     }
 
     public sealed class FocusItemProbe

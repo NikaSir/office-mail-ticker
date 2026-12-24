@@ -19,7 +19,7 @@ namespace OutlookMailTicker
 {
     internal static class TickerApplicationInfo
     {
-        internal const string Version = "0.4.56-beta017";
+        internal const string Version = "0.4.56-beta018";
     }
 
     internal static class Program
@@ -1346,18 +1346,17 @@ namespace OutlookMailTicker
         {
             MailPreview mail = pendingOpen;
             bool focus = focusRequested;
+            bool maximize = options.MessageWindow == MessageWindowMode.Maximized;
             pendingOpen = null;
             RunOnOutlookThread(delegate
             {
-                if (focus)
-                    reader.Focus(mail);
-                else
-                    reader.Open(mail);
-                return true;
+                return focus ? reader.Focus(mail, maximize) : reader.Open(mail, maximize);
             }, delegate(bool result, Exception error)
             {
                 if (error != null)
                     NotifyError("Письмо недоступно. Проверьте, что Outlook открыт и письмо на месте.", error);
+                else if (!result)
+                    Notify("Письмо открыто, но Windows не передала фокус окну Outlook.");
 
                 refreshRequested = outlookRunning == true;
                 ProcessPending();

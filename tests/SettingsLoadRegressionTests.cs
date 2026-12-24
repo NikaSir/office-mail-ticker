@@ -61,6 +61,7 @@ internal static class SettingsLoadRegressionTests
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 ExpectFailure(path);
 
+            CheckMessageWindowSettings(path);
             CheckThemeSettings(path);
             CheckCardAppearance(path);
             CheckPriorityCardAppearance(path);
@@ -272,6 +273,24 @@ internal static class SettingsLoadRegressionTests
         Require(first.Top == second.Top && first.Right < second.Left && !down.Enabled &&
             (string)fields.SelectedItem == "Тема" && (string)fields.Items[fields.Items.Count - 1] == "Тема",
             "Restoring the wide layout should keep the draft, selection and boundary state.");
+    }
+
+    private static void CheckMessageWindowSettings(string path)
+    {
+        TickerOptions options;
+        Exception error;
+        File.WriteAllLines(path, new[] { "LaunchOutlook=False" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.AsIs,
+            "Legacy settings default to as-is message windows.");
+        File.WriteAllLines(path, new[] { "MessageWindow=Maximized" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.Maximized &&
+            options.Copy().MessageWindow == MessageWindowMode.Maximized, "Maximized window preference is independent and survives a draft copy.");
+        File.WriteAllLines(path, options.Serialize());
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.Maximized,
+            "Window preference round-trips through saved configuration.");
+        File.WriteAllLines(path, new[] { "MessageWindow=invalid" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.AsIs,
+            "Unknown message window state safely falls back.");
     }
 
     private static void CheckThemeSettings(string path)

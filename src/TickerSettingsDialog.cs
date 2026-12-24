@@ -46,6 +46,7 @@ namespace OutlookMailTicker
         private readonly NikaSSettingsChoice visibility = Choice("При непрочитанных", "Всегда", "Скрыта");
         private readonly NikaSSettingsChoice view = Choice("Компактный", "Подробный", "Одна строка");
         private readonly NikaSSettingsChoice doubleClick = Choice("Список непрочитанных", "Перейти к письму в Outlook");
+        private readonly NikaSSettingsChoice messageWindow = Choice("Как есть", "Развернуть на весь экран");
         private readonly NikaSSettingsChoice placement = Choice("Оставить как есть", "На всю ширину экрана",
             "На два монитора", "Сбросить размер и положение");
         private readonly NikaSSettingsChoice importance = Choice("Любой", "Низкий", "Обычный", "Высокий");
@@ -341,7 +342,7 @@ namespace OutlookMailTicker
             }
             ApplyExceptionListTheme(palette);
             foreach (NikaSSettingsChoice choice in new[]
-                { theme, colorMode, visibility, view, doubleClick, placement, importance, mailSoundChoice })
+                { theme, colorMode, visibility, view, doubleClick, messageWindow, placement, importance, mailSoundChoice })
             {
                 choice.Dark = settingsDark;
                 choice.Styled = palette;
@@ -484,6 +485,9 @@ namespace OutlookMailTicker
             AddRow(table, "Показывать строку", visibility);
             AddRow(table, "Вид строки", view);
             AddRow(table, "Двойной щелчок", doubleClick);
+            messageWindow.Name = "MessageWindow";
+            messageWindow.AccessibleName = "Состояние окна письма";
+            AddRow(table, messageWindow.AccessibleName, messageWindow);
             alwaysOnTop.Margin = new Padding(8, 3, 3, 3);
             AddWideRow(table, alwaysOnTop);
             AddWideRow(table, AppearanceHeading("Скорость и фон"));
@@ -1469,6 +1473,7 @@ namespace OutlookMailTicker
             visibility.SelectedIndex = (int)values.Visibility;
             view.SelectedIndex = (int)values.View;
             doubleClick.SelectedIndex = (int)values.DoubleClick;
+            messageWindow.SelectedIndex = (int)values.MessageWindow;
             speed.Value = values.Speed;
             transparency.Value = 100 - Math.Max(0, Math.Min(TickerLayout.MaximumTransparency, backgroundTransparency));
             alwaysOnTop.Checked = values.AlwaysOnTop;
@@ -1585,6 +1590,7 @@ namespace OutlookMailTicker
             draft.Visibility = (TickerVisibility)visibility.SelectedIndex;
             draft.View = (TickerView)view.SelectedIndex;
             draft.DoubleClick = (TickerDoubleClick)doubleClick.SelectedIndex;
+            draft.MessageWindow = (MessageWindowMode)messageWindow.SelectedIndex;
             draft.Importance = (TickerImportance)importance.SelectedIndex;
             draft.IncludeMeetingInvitations = meetingInvitations.Checked;
             draft.Speed = (int)speed.Value;

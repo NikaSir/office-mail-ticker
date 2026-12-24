@@ -10,6 +10,7 @@ namespace OutlookMailTicker
     internal static class OutlookPaneWorker
     {
         internal const string Switch = OutlookPaneProtocol.WorkerSwitch;
+        internal const int PreferenceDenied = 42, InvalidArguments = 43;
         private const int OutlookObjectUnavailable = unchecked((int)0x800401E3);
 
         internal static void Run(int hostProcessId)

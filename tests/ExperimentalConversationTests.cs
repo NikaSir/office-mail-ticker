@@ -14,6 +14,7 @@ internal static class ExperimentalConversationTests
             !ExperimentalConversation.Allows("0") && !ExperimentalConversation.Allows("true") &&
             ExperimentalConversation.Allows("1"), "Only explicit 1 enables the experiment.");
         RegistryPolicy();
+        StandardRegistration();
         string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"OfficeToolsTree-"+Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(dir);
         try{
@@ -65,6 +66,57 @@ internal static class ExperimentalConversationTests
                 "Invalid package must reject even an explicit enable command before registration.");
         }
         finally { Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, previous); }
+    }
+
+    private static void StandardRegistration()
+    {
+        string scratch=@"Software\OfficeTools\StandardTreeTests\"+Guid.NewGuid().ToString("N");
+        string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"OfficeToolsStandardTree-"+Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        string enabled="version=1\noutlook1c=1\noutlookFiles=1\nword1c=1\nwordFiles=1\ntree=1\nagenda=1\ntheme=system\n";
+        string current=System.IO.Path.Combine(dir,"settings.v2.txt");
+        string legacyFile=System.IO.Path.Combine(dir,"settings.v1.txt");
+        try{
+            using(var root=Registry.CurrentUser.CreateSubKey(scratch))
+            using(var ribbon=root.CreateSubKey(@"Software\Microsoft\Office\Outlook\Addins\OfficeTools.Addin.Outlook")){
+                ribbon.SetValue("OfficeToolsAddinOwner","{6C1AE129-55C6-46DA-95D2-41DC4AED5360}");
+                ribbon.SetValue("LoadBehavior",3);
+                ribbon.SetValue("TreeExperimentEnabled",0);
+                System.IO.File.WriteAllText(current,enabled);
+                foreach(string version in new[]{"1.1.0-beta001","1.1.0-beta002"}){
+                    ribbon.SetValue("PackageVersion",version);
+                    Require(ExperimentalConversation.RegisteredOptIn(root,dir),"Enabled current settings must override legacy flag for "+version);
+                }
+                ribbon.SetValue("PackageVersion","1.1.0-beta003");
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Unknown standard version without capability cannot use legacy fallback");
+                ribbon.SetValue("TreePreferenceSchema",2);
+                Require(ExperimentalConversation.RegisteredOptIn(root,dir),"Standard registered worker must start with explicit enabled preference");
+                ribbon.SetValue("PackageVersion","1.1.0-beta004");
+                Require(ExperimentalConversation.RegisteredOptIn(root,dir),"Future package with known schema must not regress");
+                System.IO.File.WriteAllText(current,enabled.Replace("tree=1","tree=0"));
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Explicit standard opt-out retained");
+                System.IO.File.Delete(current);
+                System.IO.File.WriteAllText(legacyFile,enabled.Replace("tree=1","tree=0"));
+                Require(ExperimentalConversation.RegisteredOptIn(root,dir),"Legacy experimental off must not disable standard tree");
+                System.IO.File.WriteAllText(legacyFile,"tree=0");
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Malformed legacy preferences fail closed");
+                System.IO.File.Delete(legacyFile);
+                Require(ExperimentalConversation.RegisteredOptIn(root,dir),"Fresh standard preferences default on");
+                ribbon.SetValue("TreePreferenceSchema",99);
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Unknown schema fails closed");
+                ribbon.SetValue("TreePreferenceSchema",2);
+                using(var legacy=root.CreateSubKey(ExperimentalConversation.AddinPath)){
+                    legacy.SetValue("LoadBehavior",0);
+                    Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Even disabled legacy registration blocks unified standard worker");
+                }
+                root.DeleteSubKeyTree(ExperimentalConversation.AddinPath);
+                ribbon.SetValue("LoadBehavior",0);
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Disabled registration fails closed");
+                ribbon.SetValue("LoadBehavior",3);
+                ribbon.SetValue("OfficeToolsAddinOwner","foreign");
+                Require(!ExperimentalConversation.RegisteredOptIn(root,dir),"Foreign registration fails closed");
+            }
+        }finally{Registry.CurrentUser.DeleteSubKeyTree(scratch,false);System.IO.Directory.Delete(dir,true);}
     }
 
     private static void RegistryPolicy()

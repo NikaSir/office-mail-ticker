@@ -18,6 +18,7 @@ internal static class OutlookPaneProtocolTests
         ConnectWhenOutlookIsOpenButNotRegistered();
         ReadSelectionsInOneWorker();
         ReadFromPackagedWorker();
+        WorkerRefusalHasExitCode();
         Console.WriteLine("PASS Outlook pane framing, model and executable worker");
     }
 
@@ -225,6 +226,21 @@ internal static class OutlookPaneProtocolTests
                 if (!child.HasExited)
                     child.Kill();
             }
+        }
+    }
+
+    private static void WorkerRefusalHasExitCode()
+    {
+        string path=Path.GetFullPath("OfficeMailTicker.exe");
+        var start=new ProcessStartInfo(path,OutlookPaneWorker.Switch+" 1"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+        };
+        start.EnvironmentVariables[ExperimentalConversation.Variable]="0";
+        using(var child=Process.Start(start)){
+            try{
+                Require(child.WaitForExit(5000)&&child.ExitCode==OutlookPaneWorker.PreferenceDenied,
+                    "Worker preference refusal must have a distinct exit code.");
+            }finally{if(!child.HasExited)child.Kill();}
         }
     }
 

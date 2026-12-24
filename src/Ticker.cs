@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 [assembly: AssemblyVersion("0.4.56.0")]
-[assembly: AssemblyInformationalVersion("0.4.56-beta013")]
+[assembly: AssemblyInformationalVersion("0.4.56-beta014")]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
 [assembly: AssemblyCompany("Office Tools")]
@@ -32,16 +32,20 @@ namespace OutlookMailTicker
             if (args.Length > 0 && string.Equals(args[0], OutlookPaneWorker.Switch, StringComparison.OrdinalIgnoreCase))
             {
                 int hostProcessId = 0;
-                if (ExperimentalConversation.IsEnabled && (args.Length == 1 || (args.Length == 2 && int.TryParse(args[1], NumberStyles.None,
-                    CultureInfo.InvariantCulture, out hostProcessId) && hostProcessId > 0)))
+                if (!ExperimentalConversation.IsEnabled) { Environment.ExitCode=OutlookPaneWorker.PreferenceDenied; return; }
+                if (args.Length == 1 || (args.Length == 2 && int.TryParse(args[1], NumberStyles.None,
+                    CultureInfo.InvariantCulture, out hostProcessId) && hostProcessId > 0))
                     OutlookPaneWorker.Run(hostProcessId);
+                else Environment.ExitCode=OutlookPaneWorker.InvalidArguments;
                 return;
             }
 
             if(args.Length>0&&String.Equals(args[0],ExportRequest.Switch,StringComparison.OrdinalIgnoreCase)){
                 int host;
-                if(ExperimentalConversation.IsEnabled&&args.Length==2&&int.TryParse(args[1],NumberStyles.None,CultureInfo.InvariantCulture,out host)&&host>0)
+                if(!ExperimentalConversation.IsEnabled){Environment.ExitCode=OutlookPaneWorker.PreferenceDenied;return;}
+                if(args.Length==2&&int.TryParse(args[1],NumberStyles.None,CultureInfo.InvariantCulture,out host)&&host>0)
                     ConversationExport.Run(host);
+                else Environment.ExitCode=OutlookPaneWorker.InvalidArguments;
                 return;
             }
 

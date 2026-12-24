@@ -47,12 +47,22 @@ namespace OutlookMailTicker
                 if (unified != null)
                 {
                     using (var legacy = user.OpenSubKey(AddinPath))
-                        return string.Equals(unified.GetValue("OfficeToolsAddinOwner") as string,
-                            "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}", StringComparison.Ordinal) &&
-                            Equals(unified.GetValue("LoadBehavior"), 3) &&
-                            (Equals(unified.GetValue("PackageVersion"),"1.1.0-beta001")?
-                                legacy==null && UnifiedPreference(directory,Equals(unified.GetValue("TreeExperimentEnabled"),1)):
-                                Equals(unified.GetValue("TreeExperimentEnabled"),1) && (legacy==null||!Equals(legacy.GetValue("LoadBehavior"),3)));
+                    {
+                        if (!string.Equals(unified.GetValue("OfficeToolsAddinOwner") as string,
+                            "{6C1AE129-55C6-46DA-95D2-41DC4AED5360}", StringComparison.Ordinal) ||
+                            !Equals(unified.GetValue("LoadBehavior"), 3)) return false;
+                        // Preference capability, not the package version, selects the standard policy.
+                        object schema = unified.GetValue("TreePreferenceSchema");
+                        if(schema!=null)return Equals(schema,2) && legacy==null && StandardPreference(directory);
+                        string version=unified.GetValue("PackageVersion") as string;
+                        // Known standard candidates before the capability was introduced.
+                        if(version=="1.1.0-beta001"||version=="1.1.0-beta002")
+                            return legacy==null && UnifiedPreference(directory,Equals(unified.GetValue("TreeExperimentEnabled"),1));
+                        // Never silently fall back to the experimental flag for a newer standard add-in.
+                        if(version!=null && version.StartsWith("1.1.",StringComparison.Ordinal))return false;
+                        return Equals(unified.GetValue("TreeExperimentEnabled"),1) &&
+                            (legacy==null||!Equals(legacy.GetValue("LoadBehavior"),3));
+                    }
                 }
             }
             using (var settings = user.OpenSubKey(SettingsPath))
@@ -70,6 +80,16 @@ namespace OutlookMailTicker
             string legacy=ReadSettings(Path.Combine(directory,"settings.v1.txt"));
             return migrationDefault&&(legacy==null||ParseTree(legacy));
         }
+        // Standard tree defaults on for an upgrade from the old experimental state.
+        // An explicit choice in the current settings remains authoritative.
+        internal static bool StandardPreference(string directory)
+        {
+            if(String.IsNullOrEmpty(directory))return false;
+            string current=ReadSettings(Path.Combine(directory,"settings.v2.txt"));
+            if(current!=null)return ParseTree(current);
+            string legacy=ReadSettings(Path.Combine(directory,"settings.v1.txt"));
+            return legacy==null||ParseTree(legacy,true);
+        }
         private static string ReadSettings(string path)
         {
             try{
@@ -79,7 +99,7 @@ namespace OutlookMailTicker
                 }
             }catch(FileNotFoundException){return null;}catch(DirectoryNotFoundException){return null;}
         }
-        private static bool ParseTree(string raw)
+        private static bool ParseTree(string raw,bool standardDefault=false)
         {
             var values=new Dictionary<string,string>(StringComparer.Ordinal);
             foreach(string line in raw.Replace("\r\n","\n").TrimEnd('\n').Split('\n')){
@@ -92,7 +112,7 @@ namespace OutlookMailTicker
                 !values.TryGetValue("theme",out value)||(value!="system"&&value!="light"&&value!="dark"))return false;
             foreach(string key in new[]{"outlook1c","outlookFiles","word1c","wordFiles","tree","agenda"})
                 if(!values.TryGetValue(key,out value)||(value!="0"&&value!="1"))return false;
-            return values["tree"]=="1";
+            return standardDefault||values["tree"]=="1";
         }
         private static bool Owned(RegistryKey key)
         {

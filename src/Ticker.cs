@@ -19,7 +19,7 @@ namespace OutlookMailTicker
 {
     internal static class TickerApplicationInfo
     {
-        internal const string Version = "0.4.56-beta015";
+        internal const string Version = "0.4.56-beta016";
     }
 
     internal static class Program

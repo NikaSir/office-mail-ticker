@@ -34,7 +34,7 @@ namespace OutlookMailTicker
             TextAlign = ContentAlignment.MiddleLeft
         };
         private Label outlookReopenHint;
-        private bool settingsDark;
+        private bool settingsDark, appearancePosted;
         private readonly NikaSSettingsButton cancel = new NikaSSettingsButton
         {
             Text = "Отмена", AutoSize = true, DialogResult = DialogResult.Cancel
@@ -261,16 +261,17 @@ namespace OutlookMailTicker
             theme.SelectedIndexChanged += delegate
             {
                 draft.Theme = theme.SelectedIndex == 1 ? TickerTheme.Classic : TickerTheme.NikaS;
-                ApplyDialogTheme();
-                RefreshCardAppearance();
+                QueueAppearance();
             };
             colorMode.SelectedIndexChanged += delegate
             {
                 if (colorMode.SelectedIndex < 0)
                     return;
                 draft.ColorMode = DisplayColorModes[colorMode.SelectedIndex];
-                RefreshSystemColorMode();
+                QueueAppearance();
             };
+            theme.DropDownClosed += delegate { QueueAppearance(); };
+            colorMode.DropDownClosed += delegate { QueueAppearance(); };
             transparency.ValueChanged += delegate { sample.Invalidate(); };
             LoadDraft(currentTransparency);
         }
@@ -411,10 +412,25 @@ namespace OutlookMailTicker
             button.Styled = UsesStyledControls;
         }
 
+        private void QueueAppearance()
+        {
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated || !Visible) { RefreshSystemColorMode(); return; }
+            if (appearancePosted) return;
+            appearancePosted = true;
+            BeginInvoke((Action)delegate
+            {
+                appearancePosted = false;
+                if (IsDisposed || Disposing || theme.DroppedDown || colorMode.DroppedDown) return;
+                RefreshSystemColorMode();
+            });
+        }
+
         internal void RefreshSystemColorMode()
         {
             if (footer == null || IsDisposed || Disposing)
                 return;
+            if (theme.DroppedDown || colorMode.DroppedDown) { QueueAppearance(); return; }
             ApplyDialogTheme();
             RefreshCardAppearance();
         }

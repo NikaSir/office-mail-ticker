@@ -551,6 +551,7 @@ internal static class SettingsLoadRegressionTests
 
             tabs.SelectedTab = display;
             theme.SelectedItem = "Классическое";
+            Application.DoEvents();
             tabs.SelectedTab = addresses;
             Require(!title.Visible, "The Classic settings should use the Windows title bar.");
             Require(!address.Visible && list.Items.Count == 1, "Classic should keep the shared exclusions and hide the inline editor.");
@@ -672,6 +673,7 @@ internal static class SettingsLoadRegressionTests
             Require(opacity.Value == 80, "20 percent legacy transparency must display as 80 percent opacity");
             speed.Value++;
             colorMode.SelectedItem = "Тёмная";
+            Application.DoEvents();
             if (!SystemInformation.HighContrast)
             {
                 Require(dialog.BackColor.ToArgb() == DarkColors.Surface.ToArgb() &&
@@ -689,7 +691,14 @@ internal static class SettingsLoadRegressionTests
             Require(speed.Value == current.Speed + 1 && current.ColorMode == TickerColorMode.Light,
                 "Reapplying the system color mode should preserve settings edits until they are applied.");
 
+            var originalHandle = theme.Handle;
+            theme.DroppedDown = true;
             theme.SelectedItem = "Классическое";
+            Application.DoEvents();
+            theme.DroppedDown = false;
+            Application.DoEvents();
+            Require(theme.Handle == originalHandle && !dialog.IsDisposed && speed.Value == current.Speed + 1,
+                "Switching appearance from the open native drop-down must preserve the window and draft.");
             if (!SystemInformation.HighContrast)
                 Require(!title.Visible && dialog.BackColor.ToArgb() == DarkColors.Surface.ToArgb(),
                     "Classic should keep its native title and dark fields in the dark color mode.");
@@ -700,6 +709,7 @@ internal static class SettingsLoadRegressionTests
                 "Resetting the display tab should restore the default color mode.");
 
             colorMode.SelectedItem = "Тёмная";
+            Application.DoEvents();
             opacity.Value = 40;
             dialog.AcceptButton.PerformClick();
             Require(dialog.ResultTransparency == 60, "40% opacity must round-trip to 60% legacy transparency");

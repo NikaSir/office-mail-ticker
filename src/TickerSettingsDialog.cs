@@ -223,7 +223,7 @@ namespace OutlookMailTicker
             tabFont = new Font(interfaceFont.FontFamily, 11f, FontStyle.Bold, GraphicsUnit.Point);
             Text = demo ? "Настройки почтовой ленты — демо" : "Настройки почтовой ленты";
             ClientSize = draft.Theme == TickerTheme.NikaS ? new Size(870, 642) : new Size(690, 545);
-            MinimumSize = new Size(710, 480);
+            MinimumSize = new Size(520, 510);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
@@ -240,6 +240,23 @@ namespace OutlookMailTicker
             split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             split.Controls.Add(foldersTab.Controls[0], 0, 0);
             using (var section = BuildAddressesTab()) split.Controls.Add(section.Controls[0], 1, 0);
+            split.Dock = DockStyle.Top;
+            split.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            var folderSection = split.GetControlFromPosition(0, 0);
+            var addressSection = split.GetControlFromPosition(1, 0);
+            foldersTab.SizeChanged += delegate
+            {
+                bool narrow = foldersTab.ClientSize.Width < 680 * DeviceDpi / 96;
+                split.SuspendLayout();
+                split.RowCount = narrow ? 2 : 1;
+                if (narrow && split.RowStyles.Count == 1) split.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                if (!narrow && split.RowStyles.Count == 2) split.RowStyles.RemoveAt(1);
+                split.SetCellPosition(addressSection, new TableLayoutPanelCellPosition(narrow ? 0 : 1, narrow ? 1 : 0));
+                split.SetColumnSpan(folderSection, narrow ? 2 : 1);
+                split.SetColumnSpan(addressSection, narrow ? 2 : 1);
+                split.Height = Math.Max(foldersTab.ClientSize.Height, (narrow ? 640 : 320) * DeviceDpi / 96);
+                split.ResumeLayout();
+            };
             foldersTab.Controls.Add(split);
             foldersTab.Text = "Исключения";
             soundTab = BuildSounds();

@@ -334,11 +334,14 @@ namespace OutlookMailTicker
             commit.Controls.Add(apply);
             displayVersion.Dock = DockStyle.None;
             displayVersion.Anchor = AnchorStyles.Left;
-            var left = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
-            left.Controls.Add(displayVersion);
-            left.Controls.Add(resetButton);
-            bar.Controls.Add(left, 0, 0);
-            bar.Controls.Add(commit, 1, 0);
+            bar.RowCount = 2;
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            displayVersion.Padding = new Padding(3, 0, 3, 3);
+            bar.Controls.Add(displayVersion, 0, 0);
+            bar.SetColumnSpan(displayVersion, 2);
+            bar.Controls.Add(resetButton, 0, 1);
+            bar.Controls.Add(commit, 1, 1);
             bar.Paint += (sender, args) =>
             {
                 if (UsesStyledControls)

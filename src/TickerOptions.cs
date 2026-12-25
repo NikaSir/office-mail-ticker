@@ -12,6 +12,7 @@ namespace OutlookMailTicker
     internal enum TickerVisibility { OnUnread, Always, Never }
     internal enum TickerView { Compact, Expanded, SingleLine }
     internal enum TickerDoubleClick { UnreadList, FocusMessage }
+    internal enum MessageWindowMode { AsIs, Maximized }
     internal enum TickerImportance { Any, Low, Normal, High }
     internal enum TickerTheme { NikaS, Classic }
     internal enum TickerColorMode { Light, Dark, System }
@@ -141,7 +142,9 @@ namespace OutlookMailTicker
         internal TickerVisibility Visibility = TickerVisibility.OnUnread;
         internal TickerView View = TickerView.Compact;
         internal TickerDoubleClick DoubleClick = TickerDoubleClick.UnreadList;
+        internal MessageWindowMode MessageWindow = MessageWindowMode.AsIs;
         internal TickerImportance Importance = TickerImportance.Any;
+        internal bool IncludeMeetingInvitations = true;
         internal TickerTheme Theme = TickerTheme.NikaS;
         internal TickerColorMode ColorMode = TickerColorMode.Light;
         internal bool AlwaysOnTop = true;
@@ -358,7 +361,9 @@ namespace OutlookMailTicker
             options.Visibility = ReadEnum(settings, "Visibility", options.Visibility);
             options.View = ReadEnum(settings, "View", options.View);
             options.DoubleClick = ReadEnum(settings, "DoubleClick", options.DoubleClick);
+            options.MessageWindow = ReadEnum(settings, "MessageWindow", options.MessageWindow);
             options.Importance = ReadEnum(settings, "Importance", options.Importance);
+            options.IncludeMeetingInvitations = ReadBool(settings, "IncludeMeetingInvitations", options.IncludeMeetingInvitations);
             options.Theme = ReadEnum(settings, "Theme", options.Theme);
             options.ColorMode = ReadEnum(settings, "ColorMode", options.ColorMode);
             options.AlwaysOnTop = ReadBool(settings, "AlwaysOnTop", options.AlwaysOnTop);
@@ -418,7 +423,9 @@ namespace OutlookMailTicker
                 "Visibility=" + Visibility,
                 "View=" + View,
                 "DoubleClick=" + DoubleClick,
+                "MessageWindow=" + MessageWindow,
                 "Importance=" + Importance,
+                "IncludeMeetingInvitations=" + IncludeMeetingInvitations,
                 "Theme=" + Theme,
                 "ColorMode=" + ColorMode,
                 "AlwaysOnTop=" + AlwaysOnTop,
@@ -825,3 +832,4 @@ namespace OutlookMailTicker
         }
     }
 }
+

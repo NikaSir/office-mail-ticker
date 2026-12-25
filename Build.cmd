@@ -40,7 +40,7 @@ if not exist "%compiler%" goto no_compiler
  /resource:"%packageKey%",OutlookMailTicker.PackagePublicKey ^
  %runtimeReference% /reference:"%framework%System.dll" /reference:"%framework%System.Core.dll" ^
  /reference:"%framework%System.Drawing.dll" /reference:"%framework%System.Windows.Forms.dll" ^
- /reference:"%framework%Microsoft.CSharp.dll" ^
+ /reference:"%framework%Microsoft.CSharp.dll" /reference:"%framework%System.IO.Compression.dll" /reference:"%framework%System.Xml.dll" ^
  "%src%\ExperimentalConversation.cs" "%src%\Ticker.cs" "%src%\TickerWindow.cs" "%src%\TickerLayout.cs" "%src%\DialogPlacement.cs" ^
  "%src%\LayeredSurface.cs" "%src%\MailMarquee.cs" "%src%\OutlookReader.cs" ^
  "%src%\SettingsFile.cs" "%src%\ConversationFields.cs" "%src%\ConversationMeeting.cs" "%src%\TickerOptions.cs" "%src%\MailNotificationSound.cs" "%src%\TickerSettingsDialog.cs" "%src%\NikaSWindow.cs" ^
@@ -48,7 +48,7 @@ if not exist "%compiler%" goto no_compiler
  "%src%\OutlookConversation.cs" "%src%\OutlookReadReceipts.cs" "%src%\OutlookConversationCommand.cs" ^
  "%src%\OutlookAddinInstaller.cs" "%src%\OneCOfficeSetup.cs" ^
  "%src%\OutlookLifecycle.cs" "%src%\OutlookLaunchPolicy.cs" "%src%\TrayMailAnimation.cs" ^
- "%src%\OutlookPaneProtocol.cs" "%src%\OutlookPaneWorker.cs" "%src%\OutlookPackageTrust.cs"
+ "%src%\OutlookPaneProtocol.cs" "%src%\OutlookPaneWorker.cs" "%src%\OutlookPackageTrust.cs" "%src%\ExportWire.cs" "%src%\ConversationExport.cs" "%src%\ConversationArchive.cs"
 if errorlevel 1 goto failed
 "%compiler%" %compilerArguments% /nologo /target:library /platform:anycpu /optimize+ /codepage:65001 ^
  /out:"%~dp0OfficeMailTicker.Addin.dll" %runtimeReference% ^

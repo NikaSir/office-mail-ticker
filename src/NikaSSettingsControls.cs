@@ -464,6 +464,7 @@ namespace OutlookMailTicker
     internal sealed class NikaSSettingsChoice : ComboBox
     {
         private bool styled;
+        internal NikaSSettingsChoice() { DrawMode = DrawMode.OwnerDrawFixed; }
         internal bool Dark { get; set; }
 
         internal bool Styled
@@ -474,7 +475,6 @@ namespace OutlookMailTicker
                 styled = value;
                 bool usePalette = styled && !SystemInformation.HighContrast;
                 FlatStyle = FlatStyle.Standard;
-                DrawMode = usePalette ? DrawMode.OwnerDrawFixed : DrawMode.Normal;
                 BackColor = usePalette ? (Dark ? DarkColors.Surface : NikaSColors.Surface) : Color.Empty;
                 ForeColor = usePalette ? (Dark ? DarkColors.Ink : NikaSColors.Ink) : Color.Empty;
                 Invalidate();

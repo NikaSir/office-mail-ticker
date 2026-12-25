@@ -17,7 +17,7 @@ try {
         '/nologo', '/target:exe', '/platform:x64', '/codepage:65001', '/main:RegressionTests',
         "/win32manifest:$manifest",
         "/out:$testExecutable", '/reference:System.dll', '/reference:System.Core.dll',
-        '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:Microsoft.CSharp.dll'
+        '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:Microsoft.CSharp.dll', '/reference:System.IO.Compression.dll', '/reference:System.Xml.dll'
     )
     & $compiler @arguments @sources @tests
     if ($LASTEXITCODE -ne 0) { throw "Regression tests failed to compile ($LASTEXITCODE)." }

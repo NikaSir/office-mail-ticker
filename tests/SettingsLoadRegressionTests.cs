@@ -50,7 +50,7 @@ internal static class SettingsLoadRegressionTests
                 "Legacy settings should load successfully.");
             Require(!options.LaunchOutlook && !options.KeepOutlookRunning,
                 "The user's Outlook launch options should be retained.");
-            Require(options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.DefaultAlias &&
+            Require(options.IncludeMeetingInvitations && options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.DefaultAlias &&
                 options.NewMailSoundPath == "", "An older settings file should use the default Windows mail sound.");
             Require(options.ExcludedFolders.Length == 1 && options.ExcludedFolders[0].EntryId == "entry" &&
                 options.ExcludedFolders[0].StoreId == "store" && options.ExcludedFolders[0].Name == "",
@@ -61,6 +61,7 @@ internal static class SettingsLoadRegressionTests
             using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 ExpectFailure(path);
 
+            CheckMessageWindowSettings(path);
             CheckThemeSettings(path);
             CheckCardAppearance(path);
             CheckPriorityCardAppearance(path);
@@ -272,6 +273,24 @@ internal static class SettingsLoadRegressionTests
         Require(first.Top == second.Top && first.Right < second.Left && !down.Enabled &&
             (string)fields.SelectedItem == "Тема" && (string)fields.Items[fields.Items.Count - 1] == "Тема",
             "Restoring the wide layout should keep the draft, selection and boundary state.");
+    }
+
+    private static void CheckMessageWindowSettings(string path)
+    {
+        TickerOptions options;
+        Exception error;
+        File.WriteAllLines(path, new[] { "LaunchOutlook=False" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.AsIs,
+            "Legacy settings default to as-is message windows.");
+        File.WriteAllLines(path, new[] { "MessageWindow=Maximized" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.Maximized &&
+            options.Copy().MessageWindow == MessageWindowMode.Maximized, "Maximized window preference is independent and survives a draft copy.");
+        File.WriteAllLines(path, options.Serialize());
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.Maximized,
+            "Window preference round-trips through saved configuration.");
+        File.WriteAllLines(path, new[] { "MessageWindow=invalid" });
+        Require(TickerOptions.TryLoadFromPath(path, out options, out error) && options.MessageWindow == MessageWindowMode.AsIs,
+            "Unknown message window state safely falls back.");
     }
 
     private static void CheckThemeSettings(string path)
@@ -506,7 +525,7 @@ internal static class SettingsLoadRegressionTests
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
             var title = FindControls(dialog).OfType<Label>().Single(label => label.Text == dialog.Text);
-            Require(title.Visible && title.Text == "Настройка ленты — демо" &&
+            Require(title.Visible && title.Text == "Настройки почтовой ленты — демо" &&
                 title.Parent.BackColor.ToArgb() == Color.FromArgb(255, 233, 168).ToArgb(),
                 "The NikaS settings header should show the demo title on the existing yellow background.");
             CheckSettingsHeaderAndTabs(dialog, title.Parent);
@@ -551,6 +570,7 @@ internal static class SettingsLoadRegressionTests
 
             tabs.SelectedTab = display;
             theme.SelectedItem = "Классическое";
+            Application.DoEvents();
             tabs.SelectedTab = addresses;
             Require(!title.Visible, "The Classic settings should use the Windows title bar.");
             Require(!address.Visible && list.Items.Count == 1, "Classic should keep the shared exclusions and hide the inline editor.");
@@ -630,7 +650,7 @@ internal static class SettingsLoadRegressionTests
             Application.DoEvents();
 
             var version = display.Controls.OfType<Label>().Single();
-            string versionText = "Версия " + typeof(TickerSettingsDialog).Assembly.GetName().Version.ToString(3);
+            string versionText = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
             Require(version.Visible && version.Text == versionText && version.Top == scroll.Bottom &&
                 version.Bottom == display.ClientSize.Height,
                 "The version should stay visible below the scrolling controls at minimum settings size.");
@@ -664,11 +684,15 @@ internal static class SettingsLoadRegressionTests
             var theme = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
             var speed = controls.OfType<NumericUpDown>().Single(input => input.AccessibleName == "Скорость, пикселей в секунду");
             var title = FindControls(dialog).OfType<Label>().Single(label => label.Text == dialog.Text);
-            Require(colorMode.Items.Cast<string>().SequenceEqual(new[] { "Светлая", "Тёмная", "Системная" }),
+            Require(colorMode.Items.Cast<string>().SequenceEqual(new[] { "Системная", "Светлая", "Тёмная" }),
                 "The settings should show the labels for all three color modes.");
 
+            Require(theme.Items.Cast<string>().SequenceEqual(new[] { "Office Tools", "Классическое" }), "Unified appearance names");
+            var opacity = controls.OfType<NumericUpDown>().Single(input => input.AccessibleName == "Непрозрачность фона, проценты");
+            Require(opacity.Value == 80, "20 percent legacy transparency must display as 80 percent opacity");
             speed.Value++;
             colorMode.SelectedItem = "Тёмная";
+            Application.DoEvents();
             if (!SystemInformation.HighContrast)
             {
                 Require(dialog.BackColor.ToArgb() == DarkColors.Surface.ToArgb() &&
@@ -686,18 +710,28 @@ internal static class SettingsLoadRegressionTests
             Require(speed.Value == current.Speed + 1 && current.ColorMode == TickerColorMode.Light,
                 "Reapplying the system color mode should preserve settings edits until they are applied.");
 
+            var originalHandle = theme.Handle;
+            theme.DroppedDown = true;
             theme.SelectedItem = "Классическое";
+            Application.DoEvents();
+            theme.DroppedDown = false;
+            Application.DoEvents();
+            Require(theme.Handle == originalHandle && !dialog.IsDisposed && speed.Value == current.Speed + 1,
+                "Switching appearance from the open native drop-down must preserve the window and draft.");
             if (!SystemInformation.HighContrast)
                 Require(!title.Visible && dialog.BackColor.ToArgb() == DarkColors.Surface.ToArgb(),
                     "Classic should keep its native title and dark fields in the dark color mode.");
 
             var reset = FindControls(dialog).OfType<Button>().Single(button => button.Text == "Сбросить…");
             reset.ContextMenuStrip.Items[0].PerformClick();
-            Require(colorMode.SelectedIndex == (int)new TickerOptions().ColorMode,
+            Require((string)colorMode.SelectedItem == "Светлая",
                 "Resetting the display tab should restore the default color mode.");
 
             colorMode.SelectedItem = "Тёмная";
+            Application.DoEvents();
+            opacity.Value = 40;
             dialog.AcceptButton.PerformClick();
+            Require(dialog.ResultTransparency == 60, "40% opacity must round-trip to 60% legacy transparency");
             Require(dialog.Result != null && dialog.Result.ColorMode == TickerColorMode.Dark,
                 "Applying the color mode should put it in the resulting options.");
             File.WriteAllLines(path, dialog.Result.Serialize());
@@ -852,8 +886,11 @@ internal static class SettingsLoadRegressionTests
                         choice.SelectedIndex = custom;
                     string selected = MailNotificationSound.Choices[choice.SelectedIndex].Value;
                     sound.Checked = mode == TickerColorMode.Dark;
+                    var invitations = FindControls(dialog).OfType<CheckBox>().Single(box => box.Name == "MeetingInvitations");
+                    Require(invitations.Checked, "Meeting invitations must default on");
+                    invitations.Checked = false;
                     dialog.AcceptButton.PerformClick();
-                    Require(dialog.Result != null && dialog.Result.PlayNewMailSound == sound.Checked &&
+                    Require(dialog.Result != null && !dialog.Result.IncludeMeetingInvitations && options.IncludeMeetingInvitations && dialog.Result.PlayNewMailSound == sound.Checked &&
                         dialog.Result.NewMailSoundChoice == selected && dialog.Result.NewMailSoundPath == wavePath &&
                         !options.PlayNewMailSound && options.NewMailSoundChoice == MailNotificationSound.CustomWave,
                         "Saving the mail tab should commit the edited sound preference without changing the original options.");
@@ -861,7 +898,7 @@ internal static class SettingsLoadRegressionTests
                     TickerOptions reloaded;
                     Exception error;
                     Require(TickerOptions.TryLoadFromPath(path, out reloaded, out error) && error == null &&
-                        reloaded.PlayNewMailSound == sound.Checked && reloaded.NewMailSoundChoice == selected &&
+                        !reloaded.IncludeMeetingInvitations && reloaded.PlayNewMailSound == sound.Checked && reloaded.NewMailSoundChoice == selected &&
                         reloaded.NewMailSoundPath == wavePath, "The sound preference and Unicode path should survive a restart.");
                 }
             }
@@ -933,12 +970,12 @@ internal static class SettingsLoadRegressionTests
             Require(option.Visible && note.Visible && noteBounds.Left >= optionBounds.Right &&
                 noteBounds.Top < optionBounds.Bottom && optionBounds.Top < noteBounds.Bottom,
                 "The Outlook reopen help should sit on the same row as its checkbox.");
-            var conversation = controls.OfType<Button>().Single(button => button.Text == "Установить «Дерево переписки»");
-            var removal = controls.OfType<Button>().Single(button => button.Text == "Удалить «Дерево переписки»");
+            var hint = controls.OfType<Label>().Single(label => label.AccessibleName == "Управление деревом переписки");
             var oneC = controls.OfType<Button>().Single(button => button.Text == "Установить «Вставить ссылку 1С»…");
-            Require(conversation.Visible && removal.Visible && oneC.Visible &&
-                !conversation.Enabled && !removal.Enabled && !oneC.Enabled,
-                "Outlook add-in installation and removal controls should be visible and disabled in demo mode.");
+            Require(hint.Visible && hint.Text.Contains("Office Launcher") && oneC.Visible && !oneC.Enabled &&
+                !controls.OfType<Button>().Any(button => button.Text.Contains("«Дерево переписки»")),
+                "Outlook demo must direct tree management to Launcher; independent Office Link stays visible and disabled.");
+
         }
     }
 
@@ -1155,7 +1192,7 @@ internal static class SettingsLoadRegressionTests
         using (var icon = new Icon(iconResource, new Size(32, 32)))
         using (Form dialog = OpenBuiltSettingsDialog(build, fixture, directory, font))
         {
-            Require(dialog.Text == "Настройка ленты", "The built settings should show the title without the demo suffix.");
+            Require(dialog.Text == "Настройки почтовой ленты", "The built settings should show the title without the demo suffix.");
             dialog.Icon = icon;
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
@@ -1206,7 +1243,7 @@ internal static class SettingsLoadRegressionTests
         MethodInfo cancelPick = typeof(SettingsLoadRegressionTests)
             .GetMethod("CancelFixtureFolderPick", BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(folderType);
         Delegate pickFolder = Delegate.CreateDelegate(constructor.GetParameters()[3].ParameterType, cancelPick);
-        return (Form)constructor.Invoke(new object[] { loadArguments[1], 20, false, pickFolder, font });
+        return (Form)constructor.Invoke(new object[] { loadArguments[1], 20, false, pickFolder, font, false });
     }
 
     private static void CancelFixtureFolderPick<T>(Action<T> complete) where T : class
@@ -1300,3 +1337,4 @@ internal static class SettingsLoadRegressionTests
             throw new InvalidOperationException(message);
     }
 }
+

@@ -6,16 +6,63 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using OutlookMailTicker;
 
-internal static class OutlookPaneProtocolTests
+public static class OutlookPaneProtocolTests
 {
     internal static void Run()
     {
         RequestResponseRoundTrip();
+        AttachmentVersionRoundTrip();
+        ConversationExportTests.Run();
+        IndexedAttachmentRoundTrip();
         RejectInvalidFramesAndCycles();
         ConnectWhenOutlookIsOpenButNotRegistered();
         ReadSelectionsInOneWorker();
         ReadFromPackagedWorker();
+        WorkerRefusalHasExitCode();
+        UserRequestedMessageActivation();
         Console.WriteLine("PASS Outlook pane framing, model and executable worker");
+    }
+
+    private static void AttachmentVersionRoundTrip()
+    {
+        using(var stream=new MemoryStream())
+        {
+            OutlookPaneProtocol.WriteRequest(stream,"AA","BB",3);
+            stream.Position=0;byte version;
+            var request=OutlookPaneProtocol.ReadRequest(stream,out version);
+            Require(version==3 && request.Item1=="AA" && request.Item2=="BB","Attachment request must be explicit and preserve item identity.");
+        }
+        using(var input=new MemoryStream())
+        using(var output=new MemoryStream())
+        {
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB");
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB",3);
+            input.Position=0;int call=0;
+            OutlookPaneWorker.Serve(input,output,(mail,includeAttachments)=>{
+                Require(includeAttachments==(++call==2),"Attachment scan must run only when explicitly requested.");
+                var result=new OutlookConversationSnapshot(new[]{new OutlookConversationNode(1,null,mail,false)},1,null,OutlookReplyToStatus.None,false);
+                if(includeAttachments)result.Attachments=new[]{new PaneAttachment(1,"Документ.pdf",100,new string('a',64)),new PaneAttachment(1,"Документ.pdf",100,new string('b',64))};
+                return result;
+            });
+            output.Position=0;
+            Require(OutlookPaneProtocol.ReadConversation(output).Attachments.Length==0,"Normal tree must not carry attachment data.");
+            var registry=OutlookPaneProtocol.ReadConversation(output,3);
+            Require(registry.Attachments.Length==2&&registry.Attachments[0].Name=="Документ.pdf"&&registry.Attachments[1].Hash==new string('b',64),"Registry must preserve distinct revisions and Unicode names.");
+        }
+        Require(OutlookReader.IsInlineImage("image001.png","signature@outlook","<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("drawing.png",null,"<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("drawing.pdf","document","<img src=\"cid:document\">")&&!OutlookReader.IsInlineImage("photo.jpg","file@outlook","<img src=\"cid:signature@outlook\">")&&!OutlookReader.IsInlineImage("photo.jpg","file@outlook","<p>cid:file@outlook</p>")&&OutlookReader.IsInlineImage("photo.jpg","<file@outlook>","<img SRC=\"cid:file%40outlook\">"),"Only embedded images are filtered, not attached documents or ordinary images.");
+    }
+
+    private static void IndexedAttachmentRoundTrip(){
+        using(var input=new MemoryStream())using(var output=new MemoryStream()){
+            OutlookPaneProtocol.WriteRequest(input,"AA","BB",4);input.Position=0;
+            OutlookPaneWorker.Serve(input,output,(mail,include)=>{
+                Require(include,"Indexed registry request");
+                var result=new OutlookConversationSnapshot(new[]{new OutlookConversationNode(1,null,mail,false)},1,null,OutlookReplyToStatus.None,false);
+                result.Attachments=new[]{new PaneAttachment(1,"a.pdf",10,"",3)};
+                return result;
+            });
+            output.Position=0;Require(OutlookPaneProtocol.ReadConversation(output,4).Attachments[0].Index==3,"Preserve actual COM ordinal");
+        }
     }
 
     private static void RequestResponseRoundTrip()
@@ -67,7 +114,7 @@ internal static class OutlookPaneProtocolTests
         using (var oversized = new MemoryStream(new byte[] { (byte)'Q', 1, 0xFF, 0xFF, 0xFF, 0x7F }))
             Reject(() => OutlookPaneProtocol.ReadRequest(oversized, out version));
 
-        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 3, 1, 0, 0, 0, 0 }))
+        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 5, 1, 0, 0, 0, 0 }))
             Reject(() => OutlookPaneProtocol.ReadRequest(wrongVersion, out version));
 
         using (var stream = new MemoryStream())
@@ -181,6 +228,51 @@ internal static class OutlookPaneProtocolTests
                     child.Kill();
             }
         }
+    }
+
+    private static void WorkerRefusalHasExitCode()
+    {
+        string path=Path.GetFullPath("OfficeMailTicker.exe");
+        var start=new ProcessStartInfo(path,OutlookPaneWorker.Switch+" 1"){
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+        };
+        start.EnvironmentVariables[ExperimentalConversation.Variable]="0";
+        using(var child=Process.Start(start)){
+            try{
+                Require(child.WaitForExit(5000)&&child.ExitCode==OutlookPaneWorker.PreferenceDenied,
+                    "Worker preference refusal must have a distinct exit code.");
+            }finally{if(!child.HasExited)child.Kill();}
+        }
+    }
+
+    private static void UserRequestedMessageActivation()
+    {
+        var item=new FocusItemProbe();
+        OutlookReader.DisplayAndActivateItem(item);
+        Require(item.DisplayCount==1&&!item.Modal&&item.GetInspector.Activations==1&&item.GetInspector.WindowState==2,
+            "Explicit open must display non-modal, restore minimized inspector and activate the exact item.");
+        var normal=new FocusWindowProbe{WindowState=0};
+        OutlookReader.RestoreAndActivate(normal);
+        Require(normal.WindowState==0&&normal.Activations==1,"Maximized window must remain maximized.");
+        var asIs=new FocusWindowProbe{WindowState=2};
+        OutlookReader.RestoreAndActivate(asIs);
+        Require(asIs.WindowState==2&&asIs.Activations==1,"As-is must preserve a normal window.");
+        var maximize=new FocusItemProbe();
+        Require(OutlookReader.DisplayAndActivateItem(maximize,true)&&maximize.GetInspector.WindowState==0&&
+            maximize.GetInspector.Activations==1,"Explicit maximize applies only to the selected inspector.");
+    }
+
+    public sealed class FocusItemProbe
+    {
+        public readonly FocusWindowProbe GetInspector=new FocusWindowProbe{WindowState=1};
+        public int DisplayCount; public bool Modal;
+        public void Display(bool modal){DisplayCount++;Modal=modal;}
+    }
+    public sealed class FocusWindowProbe
+    {
+        public int WindowState {get;set;}
+        public int Activations;
+        public void Activate(){if(WindowState==1)throw new InvalidOperationException("Minimized window");Activations++;}
     }
 
     private static void Reject(Action action)

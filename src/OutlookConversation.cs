@@ -44,6 +44,8 @@ namespace OutlookMailTicker
         internal readonly OutlookReplyToStatus ReplyToStatus;
         internal readonly bool IsPartial;
         internal readonly string PartialStatus;
+        internal PaneAttachment[] Attachments = new PaneAttachment[0];
+        internal bool AttachmentsPartial;
 
         internal OutlookConversationSnapshot(OutlookConversationNode[] nodes, int? selectedId, int? replyToId,
             OutlookReplyToStatus replyToStatus, bool isPartial, string partialStatus = null)
@@ -107,7 +109,7 @@ namespace OutlookMailTicker
         private const int InboxFolder = 6;
 
         internal OutlookConversationSnapshot ReadConversation(MailPreview selected, CancellationToken token,
-            Func<object> connect = null)
+            Func<object> connect = null, bool includeAttachments = false)
         {
             token.ThrowIfCancellationRequested();
             object application = connect == null ? RequireRunningApplication() : connect();
@@ -115,7 +117,7 @@ namespace OutlookMailTicker
             try
             {
                 session = ((dynamic)application).GetNamespace("MAPI");
-                return ReadConversationFromSession(session, selected, token);
+                return ReadConversationFromSession(session, selected, token, includeAttachments);
             }
             finally
             {
@@ -125,7 +127,7 @@ namespace OutlookMailTicker
         }
 
         internal static OutlookConversationSnapshot ReadConversationFromSession(object session, MailPreview selected,
-            CancellationToken token)
+            CancellationToken token, bool includeAttachments = false)
         {
             token.ThrowIfCancellationRequested();
             object item = null;
@@ -150,13 +152,134 @@ namespace OutlookMailTicker
                     ReadItemStoreId(item) ?? selected.StoreId);
                 if (string.IsNullOrWhiteSpace(canonical.Subject))
                     canonical.Subject = ConversationRead.ReadConversationValue<string>(() => ((dynamic)item).Subject);
-                return ReadItemConversation(item, canonical, token,
+                var result = ReadItemConversation(item, canonical, token,
                     (entryId, storeId) => ResolveOutlookItem(session, entryId, storeId), session);
+                if (includeAttachments && result != null) ReadAttachmentRegistry(session,result,token);
+                return result;
             }
             finally
             {
                 Release(item);
             }
+        }
+
+        // On-demand, worker process only. No SaveAsFile, no temporary attachment files,
+        // no access to messages outside the verified conversation. Unavailable hashes
+        // are never used as evidence of duplicates.
+        private static void ReadAttachmentRegistry(object session, OutlookConversationSnapshot snapshot, CancellationToken token)
+        {
+            const long perFile=16L*1024*1024, totalLimit=64L*1024*1024;
+            long remaining=totalLimit;
+            var rows=new List<PaneAttachment>();
+            bool partial=snapshot.IsPartial;
+            foreach(var node in snapshot.Nodes)
+            {
+                token.ThrowIfCancellationRequested();
+                object mail=null, attachments=null;
+                try
+                {
+                    if(!OutlookPaneProtocol.IsValidId(node.Message.EntryId)||!OutlookPaneProtocol.IsValidId(node.Message.StoreId))
+                    {partial=true;continue;}
+                    mail=ResolveOutlookItem(session,node.Message.EntryId,node.Message.StoreId);
+                    if(mail==null){partial=true;continue;}
+                    attachments=((dynamic)mail).Attachments;
+                    string html=null;
+                    int count=(int)((dynamic)attachments).Count;
+                    if(count<0){partial=true;continue;}
+                    for(int i=1;i<=count;i++)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(rows.Count>=OutlookPaneProtocol.MaximumAttachments || i>OutlookPaneProtocol.MaximumAttachments)
+                        {partial=true;break;}
+                        object attachment=null, accessor=null;
+                        try
+                        {
+                            attachment=((dynamic)attachments)[i];
+                            string name=(string)((dynamic)attachment).FileName;
+                            long size=Convert.ToInt64(((dynamic)attachment).Size);
+                            if(String.IsNullOrEmpty(name)||size<0){partial=true;continue;}
+                            accessor=((dynamic)attachment).PropertyAccessor;
+                            object hidden=ReadAttachmentProperty(accessor,"0x7FFE000B");
+                            string cid=ReadAttachmentProperty(accessor,"0x3712001F") as string;
+                            if(hidden is bool && (bool)hidden)continue;
+                            if(!String.IsNullOrWhiteSpace(cid)&&html==null)html=ReadAttachmentHtml(mail);
+                            if(IsInlineImage(name,cid,html))continue;
+                            string hash="";
+                            if(size<=perFile && size<=remaining && (int)((dynamic)attachment).Type==1)
+                            {
+                                byte[] bytes=ReadAttachmentProperty(accessor,"0x37010102") as byte[];
+                                if(bytes!=null && bytes.LongLength<=perFile && bytes.LongLength<=remaining)
+                                {
+                                    remaining-=bytes.LongLength;
+                                    using(var sha=System.Security.Cryptography.SHA256.Create())
+                                        hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+                                }
+                            }
+                            if(hash.Length==0)partial=true;
+                            rows.Add(new PaneAttachment(node.Id,name,size,hash,i));
+                        }
+                        catch(Exception error)
+                        {
+                            if(!IsAttachmentFailure(error))throw;
+                            partial=true;
+                        }
+                        finally{Release(accessor);Release(attachment);}
+                    }
+                }
+                catch(Exception error)
+                {
+                    if(!IsAttachmentFailure(error))throw;
+                    partial=true;
+                }
+                finally{Release(attachments);Release(mail);}
+                if(rows.Count>=OutlookPaneProtocol.MaximumAttachments){partial=true;break;}
+            }
+            snapshot.Attachments=rows.ToArray(); snapshot.AttachmentsPartial=partial;
+        }
+
+        private static bool IsAttachmentFailure(Exception error)
+        {
+            return error is COMException || error is RuntimeBinderException || error is ArgumentException ||
+                error is UnauthorizedAccessException || error is InvalidCastException || error is OverflowException;
+        }
+
+        private static object ReadAttachmentProperty(object accessor,string tag)
+        {
+            if(accessor==null)return null;
+            try{return ((dynamic)accessor).GetProperty("http://schemas.microsoft.com/mapi/proptag/"+tag);}
+            catch(Exception error){if(!IsAttachmentFailure(error))throw;return null;}
+        }
+
+        private static string ReadAttachmentHtml(object item)
+        {
+            try{return ((dynamic)item).HTMLBody as string??"";}
+            catch(Exception error){if(!IsAttachmentFailure(error))throw;return "";}
+        }
+
+        // PR_ATTACH_CONTENT_ID alone does not establish that a normal file is inline.
+        // Exclude image files only when their CID is actually used as an HTML image source.
+        internal static bool IsInlineImage(string name,string cid,string html)
+        {
+            if(String.IsNullOrWhiteSpace(cid)||String.IsNullOrWhiteSpace(name)||String.IsNullOrWhiteSpace(html))return false;
+            string extension=System.IO.Path.GetExtension(name).ToLowerInvariant();
+            if(extension!=".png"&&extension!=".jpg"&&extension!=".jpeg"&&extension!=".gif"&&
+                extension!=".bmp"&&extension!=".webp"&&extension!=".svg"&&extension!=".ico")return false;
+            string expected=NormalizeCid(cid);
+            if(expected.Length==0)return false;
+            try{
+                var matches=System.Text.RegularExpressions.Regex.Matches(html,@"(?:^|[\s<])(?:src|background)\s*=\s*(?:""cid:([^""]+)""|'cid:([^']+)'|cid:([^\s>]+))",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase,TimeSpan.FromMilliseconds(300));
+                foreach(System.Text.RegularExpressions.Match match in matches)
+                    for(int i=1;i<=3;i++)
+                        if(match.Groups[i].Success&&String.Equals(NormalizeCid(match.Groups[i].Value),expected,StringComparison.OrdinalIgnoreCase))return true;
+            }catch(System.Text.RegularExpressions.RegexMatchTimeoutException){}
+            return false;
+        }
+        private static string NormalizeCid(string value)
+        {
+            string decoded=System.Net.WebUtility.HtmlDecode(value??"").Trim();
+            try{decoded=Uri.UnescapeDataString(decoded);}catch(UriFormatException){}
+            return decoded.Trim().Trim('<','>');
         }
 
         internal static OutlookConversationSnapshot ReadItemConversation(object item, MailPreview selected,

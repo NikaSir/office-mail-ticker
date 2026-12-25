@@ -37,13 +37,31 @@ internal static class RegressionTests
         Run("Mail card appearance controls and preview use the settings draft", SettingsLoadRegressionTests.CheckCardAppearanceDialog);
         Run("Mail card text uses its field style in every view", MailCardTextStyles);
         Run("Outlook operation waits and stale status", OutlookWaitStatus);
+        Run("Outlook operations exclude concurrent client", delegate {
+            using (OutlookAccess.Enter("test",100)) {
+                bool excluded=false;
+                var other=new Thread(delegate() { try { using(OutlookAccess.Enter("test other",100)){} } catch(TimeoutException){excluded=true;} });
+                other.Start();other.Join();
+                if(!excluded)throw new InvalidOperationException("Concurrent Outlook operation permitted");
+            }
+            using(OutlookAccess.Enter("test released",100)){}
+        });
         Run("Outlook launch observation and retries", OutlookLaunchObservation);
         Run("Classic Outlook opens and restores an Explorer", OutlookOpenRegressionTests.Run);
         if (new OutlookLifecycle().IsRunning())
             Console.WriteLine("SKIP Outlook reader when no Outlook is running: existing Outlook session");
         else
             Run("Outlook reader when no Outlook is running", OutlookIsAbsent);
-        OutlookReaderRegressionTests.RunAll();
+        using (var user = System.Security.Principal.WindowsIdentity.GetCurrent())
+            using (var request = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, @"Local\OfficeLauncher.OpenOutlook.v1." + user.User.Value))
+            {
+                if (!TickerContext.TryRequestLauncherOutlook() || !request.WaitOne(0))
+                    throw new InvalidOperationException("Manual Outlook command must signal Launcher");
+            }
+            Console.WriteLine("PASS manual Outlook request is forwarded to Launcher");
+            if (TickerContext.VisibilityMenuText(false) != "Скрыть ленту" || TickerContext.VisibilityMenuText(true) != "Показать ленту")
+                throw new InvalidOperationException("The visibility commands must name the ticker ribbon");
+            OutlookReaderRegressionTests.RunAll();
         Run("Outlook conversation keeps native branches, selected mail and direct reply metadata", OutlookConversationTests.Run);
         Run("Outlook ribbon command forwards the selected mail and preview preserves text", OutlookConversationCommandTests.Run);
         Run("Outlook pane transports only conversation data over its private worker streams", OutlookPaneProtocolTests.Run);
@@ -444,3 +462,5 @@ internal static class RegressionTests
         return new COMException("Test provider is unavailable", unchecked((int)0x80004005));
     }
 }
+
+

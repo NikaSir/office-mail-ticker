@@ -10,6 +10,7 @@ namespace OutlookMailTicker
     internal static class OutlookPaneWorker
     {
         internal const string Switch = OutlookPaneProtocol.WorkerSwitch;
+        internal const int PreferenceDenied = 42, InvalidArguments = 43;
         private const int OutlookObjectUnavailable = unchecked((int)0x800401E3);
 
         internal static void Run(int hostProcessId)
@@ -21,8 +22,8 @@ namespace OutlookMailTicker
             {
                 using (Stream input = Console.OpenStandardInput())
                 using (Stream output = Console.OpenStandardOutput())
-                    Serve(input, output, mail => new OutlookReader().ReadConversation(mail, CancellationToken.None,
-                        () => GetOutlookApplication(hostProcessId)));
+                    Serve(input, output, (mail,includeAttachments) => new OutlookReader().ReadConversation(mail, CancellationToken.None,
+                        () => GetOutlookApplication(hostProcessId),includeAttachments));
             }
             catch (IOException) { }
             catch (InvalidDataException) { }
@@ -30,7 +31,7 @@ namespace OutlookMailTicker
             catch (UnauthorizedAccessException) { }
         }
 
-        private static object GetOutlookApplication(int hostProcessId)
+        internal static object GetOutlookApplication(int hostProcessId)
         {
             const string status = "Не удалось подключиться к открытому Outlook";
             try
@@ -82,6 +83,9 @@ namespace OutlookMailTicker
         }
 
         internal static void Serve(Stream input, Stream output, Func<MailPreview, OutlookConversationSnapshot> read)
+        { Serve(input,output,(mail,includeAttachments)=>read(mail)); }
+
+        internal static void Serve(Stream input, Stream output, Func<MailPreview,bool,OutlookConversationSnapshot> read)
         {
             Tuple<string, string> request;
             byte version;
@@ -92,7 +96,7 @@ namespace OutlookMailTicker
                 PaneConversation response;
                 try
                 {
-                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 }));
+                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 },(version==OutlookPaneProtocol.AttachmentVersion||version==OutlookPaneProtocol.IndexedAttachmentVersion)));
                 }
                 catch (Exception error)
                 {
@@ -131,7 +135,7 @@ namespace OutlookMailTicker
                     node.IsUnread, node.IsReadConfirmed, node.ParentFromHeader, node.ParentInferred, mail.MeetingStatus);
             }
             return new PaneConversation(snapshot.PartialStatus, nodes, snapshot.SelectedId, snapshot.ReplyToId,
-                (PaneReplyStatus)snapshot.ReplyToStatus, snapshot.IsPartial);
+                (PaneReplyStatus)snapshot.ReplyToStatus, snapshot.IsPartial) {Attachments=snapshot.Attachments,AttachmentsPartial=snapshot.AttachmentsPartial};
         }
     }
 }

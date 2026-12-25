@@ -34,22 +34,30 @@ namespace OutlookMailTicker
             TextAlign = ContentAlignment.MiddleLeft
         };
         private Label outlookReopenHint;
-        private bool settingsDark;
+        private bool settingsDark, appearancePosted;
         private readonly NikaSSettingsButton cancel = new NikaSSettingsButton
         {
             Text = "Отмена", AutoSize = true, DialogResult = DialogResult.Cancel
         };
 
-        private readonly NikaSSettingsChoice theme = Choice("NikaS", "Классическое");
-        private readonly NikaSSettingsChoice colorMode = Choice("Светлая", "Тёмная", "Системная");
+        private readonly NikaSSettingsChoice theme = Choice("Office Tools", "Классическое");
+        private static readonly TickerColorMode[] DisplayColorModes = { TickerColorMode.System, TickerColorMode.Light, TickerColorMode.Dark };
+        private readonly NikaSSettingsChoice colorMode = Choice("Системная", "Светлая", "Тёмная");
         private readonly NikaSSettingsChoice visibility = Choice("При непрочитанных", "Всегда", "Скрыта");
         private readonly NikaSSettingsChoice view = Choice("Компактный", "Подробный", "Одна строка");
         private readonly NikaSSettingsChoice doubleClick = Choice("Список непрочитанных", "Перейти к письму в Outlook");
+        private readonly NikaSSettingsChoice messageWindow = Choice("Как есть", "Развернуть на весь экран");
         private readonly NikaSSettingsChoice placement = Choice("Оставить как есть", "На всю ширину экрана",
             "На два монитора", "Сбросить размер и положение");
         private readonly NikaSSettingsChoice importance = Choice("Любой", "Низкий", "Обычный", "Высокий");
+        private readonly NikaSSettingsCheckBox meetingInvitations = new NikaSSettingsCheckBox
+        {
+            Name = "MeetingInvitations", Text = "Приглашения на совещания", AutoSize = true,
+            AccessibleDescription = "Показывать непрочитанные приглашения, изменения и отмены встреч",
+            Anchor = AnchorStyles.Left, Margin = new Padding(8, 4, 3, 5)
+        };
         private readonly NumericUpDown speed = Number(TickerOptions.MinimumSpeed, TickerOptions.MaximumSpeed);
-        private readonly NumericUpDown transparency = Number(0, TickerLayout.MaximumTransparency);
+        private readonly NumericUpDown transparency = Number(100 - TickerLayout.MaximumTransparency, 100);
         private readonly NumericUpDown minimumAge = Number(0, TickerOptions.MaximumAge);
         private readonly NumericUpDown maximumAge = Number(1, TickerOptions.MaximumAge);
         private readonly ListBox unreadColumns = new ListBox
@@ -119,8 +127,6 @@ namespace OutlookMailTicker
         {
             Text = "Запрашивать закрытие Outlook при выходе из трекера", AutoSize = true
         };
-        private readonly NikaSSettingsButton installConversationButton = MakeExceptionButton("Установить «Дерево переписки»");
-        private readonly NikaSSettingsButton removeConversationButton = MakeExceptionButton("Удалить «Дерево переписки»");
         private readonly NikaSSettingsButton installOneCButton = MakeExceptionButton("Установить «Вставить ссылку 1С»…");
         private readonly ListBox folders = new ListBox
         {
@@ -201,17 +207,15 @@ namespace OutlookMailTicker
         internal TickerOptions Result { get; private set; }
         internal int ResultTransparency { get; private set; }
         internal PlacementAction ResultPlacement { get; private set; }
-        internal bool IsRemovingOutlookAddin { get; private set; }
-        internal event Action OutlookAddinRemovalStarting;
 
         internal TickerSettingsDialog(TickerOptions current, int currentTransparency, bool demo,
-            Action<Action<TickerFolder>> pickFolder, Font interfaceFont)
+            Action<Action<TickerFolder>> pickFolder, Font interfaceFont, bool managedByLauncher = false)
         {
             this.pickFolder = pickFolder;
             draft = current.Copy();
             Font = interfaceFont;
             tabFont = new Font(interfaceFont.FontFamily, 11f, FontStyle.Bold, GraphicsUnit.Point);
-            Text = demo ? "Настройка ленты — демо" : "Настройка ленты";
+            Text = demo ? "Настройки почтовой ленты — демо" : "Настройки почтовой ленты";
             ClientSize = draft.Theme == TickerTheme.NikaS ? new Size(870, 642) : new Size(690, 545);
             MinimumSize = new Size(470, 370);
             AutoScaleDimensions = new SizeF(96, 96);
@@ -227,6 +231,7 @@ namespace OutlookMailTicker
             addressesTab = BuildAddressesTab();
             cardAppearanceTab = BuildCardAppearanceTab();
             outlookTab = BuildOutlookTab(demo);
+            if(managedByLauncher){launchOutlook.Enabled=keepOutlookRunning.Enabled=closeOutlookOnExit.Enabled=false;launchOutlook.Text+=" (Launcher)";}
             tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, addressesTab, cardAppearanceTab, outlookTab });
             tabs.Font = tabFont;
             tabs.Multiline = true;
@@ -257,16 +262,17 @@ namespace OutlookMailTicker
             theme.SelectedIndexChanged += delegate
             {
                 draft.Theme = theme.SelectedIndex == 1 ? TickerTheme.Classic : TickerTheme.NikaS;
-                ApplyDialogTheme();
-                RefreshCardAppearance();
+                QueueAppearance();
             };
             colorMode.SelectedIndexChanged += delegate
             {
                 if (colorMode.SelectedIndex < 0)
                     return;
-                draft.ColorMode = (TickerColorMode)colorMode.SelectedIndex;
-                RefreshSystemColorMode();
+                draft.ColorMode = DisplayColorModes[colorMode.SelectedIndex];
+                QueueAppearance();
             };
+            theme.DropDownClosed += delegate { QueueAppearance(); };
+            colorMode.DropDownClosed += delegate { QueueAppearance(); };
             transparency.ValueChanged += delegate { sample.Invalidate(); };
             LoadDraft(currentTransparency);
         }
@@ -336,13 +342,13 @@ namespace OutlookMailTicker
             }
             ApplyExceptionListTheme(palette);
             foreach (NikaSSettingsChoice choice in new[]
-                { theme, colorMode, visibility, view, doubleClick, placement, importance, mailSoundChoice })
+                { theme, colorMode, visibility, view, doubleClick, messageWindow, placement, importance, mailSoundChoice })
             {
                 choice.Dark = settingsDark;
                 choice.Styled = palette;
             }
             foreach (NikaSSettingsCheckBox checkbox in new[]
-                { alwaysOnTop, autoDock, unlimitedAge, newMailSound, launchOutlook, keepOutlookRunning, closeOutlookOnExit })
+                { alwaysOnTop, autoDock, unlimitedAge, newMailSound, meetingInvitations, launchOutlook, keepOutlookRunning, closeOutlookOnExit })
             {
                 checkbox.Dark = settingsDark;
                 checkbox.Styled = palette;
@@ -369,8 +375,6 @@ namespace OutlookMailTicker
             ApplyButtonTheme(moveColumnDown);
             ApplyButtonTheme(moveFieldUp);
             ApplyButtonTheme(moveFieldDown);
-            ApplyButtonTheme(installConversationButton);
-            ApplyButtonTheme(removeConversationButton);
             ApplyButtonTheme(installOneCButton);
             ApplyButtonTheme(cancel);
             ApplyButtonTheme(resetButton);
@@ -409,10 +413,25 @@ namespace OutlookMailTicker
             button.Styled = UsesStyledControls;
         }
 
+        private void QueueAppearance()
+        {
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated || !Visible) { RefreshSystemColorMode(); return; }
+            if (appearancePosted) return;
+            appearancePosted = true;
+            BeginInvoke((Action)delegate
+            {
+                appearancePosted = false;
+                if (IsDisposed || Disposing || theme.DroppedDown || colorMode.DroppedDown) return;
+                RefreshSystemColorMode();
+            });
+        }
+
         internal void RefreshSystemColorMode()
         {
             if (footer == null || IsDisposed || Disposing)
                 return;
+            if (theme.DroppedDown || colorMode.DroppedDown) { QueueAppearance(); return; }
             ApplyDialogTheme();
             RefreshCardAppearance();
         }
@@ -460,19 +479,22 @@ namespace OutlookMailTicker
             table.Padding = new Padding(18, 12, 18, 12);
             theme.AccessibleName = "Оформление";
             colorMode.AccessibleName = "Цветовой режим";
-            AddWideRow(table, AppearanceHeading("Вид и поведение"));
+            AddWideRow(table, AppearanceHeading("Внешний вид"));
             AddRow(table, theme.AccessibleName, theme);
             AddRow(table, colorMode.AccessibleName, colorMode);
             AddRow(table, "Показывать строку", visibility);
             AddRow(table, "Вид строки", view);
             AddRow(table, "Двойной щелчок", doubleClick);
+            messageWindow.Name = "MessageWindow";
+            messageWindow.AccessibleName = "Состояние окна письма";
+            AddRow(table, messageWindow.AccessibleName, messageWindow);
             alwaysOnTop.Margin = new Padding(8, 3, 3, 3);
             AddWideRow(table, alwaysOnTop);
-            AddWideRow(table, AppearanceHeading("Скорость и прозрачность"));
+            AddWideRow(table, AppearanceHeading("Скорость и фон"));
             speed.AccessibleName = "Скорость, пикселей в секунду";
-            transparency.AccessibleName = "Прозрачность фона, проценты";
+            transparency.AccessibleName = "Непрозрачность фона, проценты";
             AddRow(table, "Скорость", WithUnit(speed, "пикс/с"));
-            AddRow(table, "Прозрачность фона", WithUnit(transparency, "%"));
+            AddRow(table, "Непрозрачность фона", WithUnit(transparency, "%"));
             AddWideRow(table, AppearanceHeading("Размер и положение"));
             placement.AccessibleName = "Размер и положение";
             AddRow(table, "Размещение", placement);
@@ -485,7 +507,7 @@ namespace OutlookMailTicker
             var versionFont = new Font(Font.FontFamily, 9f, FontStyle.Regular, GraphicsUnit.Point);
             displayVersion.Font = versionFont;
             displayVersion.Disposed += delegate { versionFont.Dispose(); };
-            displayVersion.Text = "Версия " + typeof(TickerSettingsDialog).Assembly.GetName().Version.ToString(3);
+            displayVersion.Text = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
             page.Controls.Add(scroll);
             page.Controls.Add(displayVersion);
             return page;
@@ -507,7 +529,14 @@ namespace OutlookMailTicker
             AddRow(table, "От", WithUnit(minimumAge, "мин"));
             AddRow(table, "До", WithUnit(maximumAge, "мин", unlimitedAge));
             AddWideRow(table, AppearanceHeading("Уведомления"));
-            AddWideRow(table, newMailSound);
+            var notificationOptions = new FlowLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false
+            };
+            notificationOptions.Controls.Add(newMailSound);
+            notificationOptions.Controls.Add(meetingInvitations);
+            AddWideRow(table, notificationOptions);
             mailSoundChoice.AccessibleName = "Сигнал нового письма";
             foreach (var choice in MailNotificationSound.Choices)
                 mailSoundChoice.Items.Add(choice);
@@ -537,8 +566,8 @@ namespace OutlookMailTicker
                 moveFieldUp, moveFieldDown, tips, "Папка отображается последней.");
             ordering.Controls.Add(columns, 0, 0);
             ordering.Controls.Add(fields, 1, 0);
-            bool experimental = ExperimentalConversation.IsEnabled;
-            if (!experimental)
+            bool treeEnabled = ExperimentalConversation.IsEnabled;
+            if (!treeEnabled)
             {
                 fields.Visible = false;
                 ordering.SetCellPosition(fields, new TableLayoutPanelCellPosition(0, 1));
@@ -547,7 +576,7 @@ namespace OutlookMailTicker
             AddWideRow(table, ordering);
 
             TabPage page = MakePage("Письма", table);
-            if (experimental)
+            if (treeEnabled)
             {
                 page.SizeChanged += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
                 page.DpiChangedAfterParent += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
@@ -1358,63 +1387,15 @@ namespace OutlookMailTicker
             AddOutlookOption(table, keepOutlookRunning, "(если он закрылся в этом сеансе)");
             AddOutlookOption(table, closeOutlookOnExit);
             AddWideRow(table, AppearanceHeading("Кнопки на ленте Outlook"));
-            installConversationButton.AccessibleDescription = "Устанавливает кнопку и панель дерева переписки в классическом Outlook.";
-            removeConversationButton.AccessibleDescription = "Удаляет кнопку и панель дерева переписки из классического Outlook.";
             installOneCButton.AccessibleDescription = "Устанавливает кнопку «Вставить ссылку 1С» в классическом Outlook x64.";
-            installConversationButton.Enabled = !demo && ExperimentalConversation.IsEnabled;
-            removeConversationButton.Enabled = installOneCButton.Enabled = !demo;
-            installConversationButton.Visible = ExperimentalConversation.IsEnabled;
-            installConversationButton.Click += InstallConversationButton;
-            removeConversationButton.Click += RemoveConversationButton;
+            installOneCButton.Enabled = !demo;
             installOneCButton.Click += delegate { OneCOfficeSetup.Install(this); };
-            AddWideRow(table, installConversationButton);
-            AddWideRow(table, removeConversationButton);
             AddWideRow(table, installOneCButton);
+            AddWideRow(table, new Label { Text = "Дерево переписки: настройки Office Tools Add-in. Прежняя регистрация — Office Launcher → Расширения.",
+                AutoSize = true, AccessibleName = "Управление деревом переписки" });
             if (demo)
-                AddWideRow(table, new Label { Text = "Установка и удаление доступны при обычном запуске Ленты.", AutoSize = true });
+                AddWideRow(table, new Label { Text = "Установка ссылки 1С доступна при обычном запуске Ленты.", AutoSize = true });
             return MakePage("Outlook", table);
-        }
-
-        private void InstallConversationButton(object sender, EventArgs args)
-        {
-            try
-            {
-                OutlookAddinInstaller.Install(Application.ExecutablePath);
-                MessageBox.Show(this, "Панель переписки установлена для текущего пользователя. Перезапустите классический Outlook.",
-                    "Дерево переписки", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception error)
-            {
-                if (!SettingsFile.IsAccessError(error) && !(error is InvalidOperationException) &&
-                    !(error is BadImageFormatException) && !(error is ArgumentException))
-                    throw;
-                MessageBox.Show(this, error.Message, "Установка кнопки Outlook", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void RemoveConversationButton(object sender, EventArgs args)
-        {
-            IsRemovingOutlookAddin = true;
-            try
-            {
-                var starting = OutlookAddinRemovalStarting;
-                if (starting != null)
-                    starting();
-                if (new OutlookLifecycle().IsRunning() &&
-                    MessageBox.Show(this, "Сохраните черновики, закройте классический Outlook и нажмите «ОК».",
-                        "Удаление панели Outlook", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
-                    return;
-                OutlookAddinInstaller.Uninstall();
-                MessageBox.Show(this, "Панель переписки удалена для текущего пользователя.",
-                    "Дерево переписки", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception error)
-            {
-                if (!SettingsFile.IsAccessError(error) && !(error is InvalidOperationException) && !(error is Win32Exception))
-                    throw;
-                MessageBox.Show(this, error.Message, "Удаление панели Outlook", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            finally { IsRemovingOutlookAddin = false; }
         }
 
         private void AddOutlookOption(TableLayoutPanel table, CheckBox checkbox, string description = null)
@@ -1488,12 +1469,13 @@ namespace OutlookMailTicker
         private void LoadDisplay(TickerOptions values, int backgroundTransparency)
         {
             theme.SelectedIndex = values.Theme == TickerTheme.Classic ? 1 : 0;
-            colorMode.SelectedIndex = (int)values.ColorMode;
+            colorMode.SelectedIndex = Array.IndexOf(DisplayColorModes, values.ColorMode);
             visibility.SelectedIndex = (int)values.Visibility;
             view.SelectedIndex = (int)values.View;
             doubleClick.SelectedIndex = (int)values.DoubleClick;
+            messageWindow.SelectedIndex = (int)values.MessageWindow;
             speed.Value = values.Speed;
-            transparency.Value = Math.Max(0, Math.Min(TickerLayout.MaximumTransparency, backgroundTransparency));
+            transparency.Value = 100 - Math.Max(0, Math.Min(TickerLayout.MaximumTransparency, backgroundTransparency));
             alwaysOnTop.Checked = values.AlwaysOnTop;
             autoDock.Checked = values.AutoDock;
             placement.SelectedIndex = (int)PlacementAction.Current;
@@ -1502,6 +1484,7 @@ namespace OutlookMailTicker
         private void LoadMail(TickerOptions values)
         {
             importance.SelectedIndex = (int)values.Importance;
+            meetingInvitations.Checked = values.IncludeMeetingInvitations;
             minimumAge.Value = values.MinAgeMinutes;
             unlimitedAge.Checked = values.MaxAgeMinutes == 0;
             maximumAge.Value = unlimitedAge.Checked ? Math.Max(1, values.MinAgeMinutes) : values.MaxAgeMinutes;
@@ -1607,7 +1590,9 @@ namespace OutlookMailTicker
             draft.Visibility = (TickerVisibility)visibility.SelectedIndex;
             draft.View = (TickerView)view.SelectedIndex;
             draft.DoubleClick = (TickerDoubleClick)doubleClick.SelectedIndex;
+            draft.MessageWindow = (MessageWindowMode)messageWindow.SelectedIndex;
             draft.Importance = (TickerImportance)importance.SelectedIndex;
+            draft.IncludeMeetingInvitations = meetingInvitations.Checked;
             draft.Speed = (int)speed.Value;
             draft.MinAgeMinutes = (int)minimumAge.Value;
             draft.MaxAgeMinutes = unlimitedAge.Checked ? 0 : (int)maximumAge.Value;
@@ -1635,7 +1620,7 @@ namespace OutlookMailTicker
                 draft.ExcludedFolders[index] = (TickerFolder)folders.Items[index];
 
             Result = draft;
-            ResultTransparency = (int)transparency.Value;
+            ResultTransparency = 100 - (int)transparency.Value;
             ResultPlacement = (PlacementAction)placement.SelectedIndex;
             DialogResult = DialogResult.OK;
         }
@@ -1702,7 +1687,7 @@ namespace OutlookMailTicker
             Graphics graphics = paint.Graphics;
             bool palette = UsesNikaSPalette;
             float scale = graphics.DpiX / 96f;
-            int panelAlpha = MailCardAppearance.RibbonAlpha((int)transparency.Value);
+            int panelAlpha = MailCardAppearance.RibbonAlpha(100 - (int)transparency.Value);
             DrawSampleRibbon(graphics, panelAlpha, scale);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -1869,3 +1854,4 @@ namespace OutlookMailTicker
         }
     }
 }
+

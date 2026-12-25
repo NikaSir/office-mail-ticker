@@ -55,9 +55,11 @@ namespace NikaS.OutlookMailTicker.Addin
         private readonly Dictionary<int, TreeNode> nodes = new Dictionary<int, TreeNode>();
         private readonly Timer optionsPoll = new Timer { Interval = 1000 };
         private readonly string optionsPath;
+        private readonly string addinOrderPath;
         private readonly Font unreadFont;
         private ConversationField[] fieldOrder = ConversationFields.Normalize(null);
         private DateTime? lastOptionsWrite;
+        private DateTime? lastAddinOrderWrite;
         private TreeNode menuNode;
         private string conversationStatusText;
         private ImageList icons;
@@ -76,13 +78,16 @@ namespace NikaS.OutlookMailTicker.Addin
             }
         }
 
-        public OutlookPaneControl() : this(SettingsFile.GetPath(SettingsFile.OptionsFileName))
+        public OutlookPaneControl() : this(SettingsFile.GetPath(SettingsFile.OptionsFileName), ConversationFields.AddinPath)
         {
         }
 
-        internal OutlookPaneControl(string optionsPath)
+        internal OutlookPaneControl(string optionsPath) : this(optionsPath, null) { }
+
+        private OutlookPaneControl(string optionsPath, string addinOrderPath)
         {
             this.optionsPath = optionsPath;
+            this.addinOrderPath = addinOrderPath;
             optionsPoll.Tick += delegate { RefreshFieldOrder(); };
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -153,9 +158,11 @@ namespace NikaS.OutlookMailTicker.Addin
             try
             {
                 DateTime stamp = File.GetLastWriteTimeUtc(optionsPath);
-                if (stamp == lastOptionsWrite)
+                DateTime? addinStamp = addinOrderPath == null ? (DateTime?)null : File.GetLastWriteTimeUtc(addinOrderPath);
+                if (stamp == lastOptionsWrite && addinStamp == lastAddinOrderWrite)
                     return;
-                next = ConversationFields.ReadSavedOrder(optionsPath);
+                next = ConversationFields.ReadEffectiveOrder(addinOrderPath, ConversationFields.ReadSavedOrder(optionsPath));
+                lastAddinOrderWrite = addinStamp;
                 lastOptionsWrite = stamp;
             }
             catch (Exception error)

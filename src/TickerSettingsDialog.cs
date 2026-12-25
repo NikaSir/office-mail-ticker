@@ -67,16 +67,8 @@ namespace OutlookMailTicker
             AccessibleDescription = "Сверху вниз соответствует порядку столбцов слева направо.",
             Dock = DockStyle.Fill, IntegralHeight = false, Height = 126, MinimumSize = new Size(0, 126)
         };
-        private readonly ListBox conversationFields = new ListBox
-        {
-            AccessibleName = "Порядок полей в дереве переписки",
-            AccessibleDescription = "Сверху вниз соответствует порядку полей слева направо. Папка отображается последней.",
-            Dock = DockStyle.Fill, IntegralHeight = false, Height = 80, MinimumSize = new Size(0, 80)
-        };
         private readonly NikaSSettingsButton moveColumnUp = MakeOrderButton("↑", "Переместить столбец выше");
         private readonly NikaSSettingsButton moveColumnDown = MakeOrderButton("↓", "Переместить столбец ниже");
-        private readonly NikaSSettingsButton moveFieldUp = MakeOrderButton("↑", "Переместить поле выше");
-        private readonly NikaSSettingsButton moveFieldDown = MakeOrderButton("↓", "Переместить поле ниже");
         private readonly NikaSSettingsCheckBox unlimitedAge = new NikaSSettingsCheckBox
         {
             Text = "Без ограничения", AutoSize = true
@@ -403,8 +395,7 @@ namespace OutlookMailTicker
                 checkbox.Styled = palette;
             }
             foreach (Control input in new Control[]
-                { speed, transparency, minimumAge, maximumAge, senderAddress, folders, excludedSenders, mailSoundFile, unreadColumns,
-                    conversationFields })
+                { speed, transparency, minimumAge, maximumAge, senderAddress, folders, excludedSenders, mailSoundFile, unreadColumns })
                 ApplyInputColors(input);
             foreach (ContextMenuStrip menu in new[] { resetMenu, senderMenu })
                 ApplyMenuColors(menu);
@@ -423,8 +414,6 @@ namespace OutlookMailTicker
             ApplyButtonTheme(browseMailSound);
             ApplyButtonTheme(moveColumnUp);
             ApplyButtonTheme(moveColumnDown);
-            ApplyButtonTheme(moveFieldUp);
-            ApplyButtonTheme(moveFieldDown);
             ApplyButtonTheme(cancel);
             ApplyButtonTheme(resetButton);
             foreach (NikaSSettingsButton font in cardFonts)
@@ -578,37 +567,9 @@ namespace OutlookMailTicker
             AddRow(table, "От", WithUnit(minimumAge, "мин"));
             AddRow(table, "До", WithUnit(maximumAge, "мин", unlimitedAge));
             AddWideRow(table, meetingInvitations);
-            var ordering = new TableLayoutPanel
-            {
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-                ColumnCount = 2, RowCount = 2, MaximumSize = new Size(720, 0), Margin = Padding.Empty
-            };
-            ordering.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            ordering.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            ordering.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            ordering.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            TableLayoutPanel columns = BuildOrderingSettings("Столбцы непрочитанных", unreadColumns,
-                moveColumnUp, moveColumnDown, tips);
-            TableLayoutPanel fields = BuildOrderingSettings("Поля дерева переписки", conversationFields,
-                moveFieldUp, moveFieldDown, tips, "Папка отображается последней.");
-            ordering.Controls.Add(columns, 0, 0);
-            ordering.Controls.Add(fields, 1, 0);
-            bool treeEnabled = ExperimentalConversation.IsEnabled;
-            if (!treeEnabled)
-            {
-                fields.Visible = false;
-                ordering.SetCellPosition(fields, new TableLayoutPanelCellPosition(0, 1));
-                ordering.SetColumnSpan(columns, 2);
-            }
-            AddWideRow(table, ordering);
-
-            TabPage page = MakePage("Письма", table);
-            if (treeEnabled)
-            {
-                page.SizeChanged += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
-                page.DpiChangedAfterParent += delegate { ArrangeOrderingSettings(page, table, ordering, columns, fields); };
-            }
-            return page;
+            AddWideRow(table, BuildOrderingSettings("Столбцы непрочитанных", unreadColumns,
+                moveColumnUp, moveColumnDown, tips));
+            return MakePage("Письма", table);
         }
 
         private static NikaSSettingsButton MakeOrderButton(string glyph, string action)
@@ -618,31 +579,6 @@ namespace OutlookMailTicker
                 Text = glyph, AccessibleName = action, Size = new Size(36, 36), MinimumSize = new Size(36, 36),
                 Margin = new Padding(0, 0, 0, 3), Enabled = false
             };
-        }
-
-        private static void ArrangeOrderingSettings(TabPage page, Control content, TableLayoutPanel ordering,
-            Control columns, Control fields)
-        {
-            int gap = (int)Math.Round(16 * page.DeviceDpi / 96f);
-            int minimumPanelWidth = (int)Math.Round(244 * page.DeviceDpi / 96f);
-            int available = page.ClientSize.Width - content.Padding.Horizontal;
-            bool stacked = available < 2 * minimumPanelWidth + gap;
-            int fieldRow = stacked ? 1 : 0;
-            Padding margin = stacked ? new Padding(0, 0, 0, gap) : new Padding(0, 0, gap, 0);
-            if (ordering.GetRow(fields) == fieldRow && columns.Margin == margin)
-                return;
-
-            ordering.SuspendLayout();
-            ordering.SetColumnSpan(columns, 1);
-            ordering.SetColumnSpan(fields, 1);
-            ordering.SetCellPosition(fields, new TableLayoutPanelCellPosition(stacked ? 0 : 1, fieldRow));
-            if (stacked)
-            {
-                ordering.SetColumnSpan(columns, 2);
-                ordering.SetColumnSpan(fields, 2);
-            }
-            columns.Margin = margin;
-            ordering.ResumeLayout();
         }
 
         private TableLayoutPanel BuildOrderingSettings(string caption, ListBox list, NikaSSettingsButton up,
@@ -1601,10 +1537,7 @@ namespace OutlookMailTicker
             foreach (int index in values.UnreadColumnOrder)
                 unreadColumns.Items.Add(TickerOptions.UnreadColumnLabels[index]);
             unreadColumns.SelectedIndex = 0;
-            conversationFields.Items.Clear();
-            foreach (ConversationField field in values.ConversationFieldOrder)
-                conversationFields.Items.Add(TickerOptions.ConversationFieldLabels[(int)field]);
-            conversationFields.SelectedIndex = 0;
+
         }
 
         private void LoadExcludedAddresses(TickerOptions values)
@@ -1670,7 +1603,7 @@ namespace OutlookMailTicker
         internal void ResetConfirmed()
         {
             var previous = draft;
-            draft = new TickerOptions();
+            draft = new TickerOptions { ConversationFieldOrder = previous.ConversationFieldOrder };
             if (outlookTab == null)
             {
                 draft.LaunchOutlook = previous.LaunchOutlook;
@@ -1721,11 +1654,6 @@ namespace OutlookMailTicker
             for (int index = 0; index < columnOrder.Length; index++)
                 columnOrder[index] = Array.IndexOf(TickerOptions.UnreadColumnLabels, (string)unreadColumns.Items[index]);
             draft.UnreadColumnOrder = columnOrder;
-            var fieldOrder = new ConversationField[conversationFields.Items.Count];
-            for (int index = 0; index < fieldOrder.Length; index++)
-                fieldOrder[index] = (ConversationField)Array.IndexOf(TickerOptions.ConversationFieldLabels,
-                    (string)conversationFields.Items[index]);
-            draft.ConversationFieldOrder = fieldOrder;
             draft.AlwaysOnTop = alwaysOnTop.Checked;
             draft.AutoDock = autoDock.Checked;
             draft.LaunchOutlook = launchOutlook.Checked;

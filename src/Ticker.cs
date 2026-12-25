@@ -8,7 +8,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: AssemblyVersion("0.4.57.6")]
+[assembly: AssemblyVersion("0.4.57.7")]
 [assembly: AssemblyInformationalVersion(OutlookMailTicker.TickerApplicationInfo.Version)]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
@@ -19,7 +19,7 @@ namespace OutlookMailTicker
 {
     internal static class TickerApplicationInfo
     {
-        internal const string Version = "0.4.57-beta006";
+        internal const string Version = "0.4.57-beta007";
     }
 
     internal static class Program
@@ -435,7 +435,7 @@ namespace OutlookMailTicker
             if (conversationWindow != null)
             {
                 conversationWindow.ApplyTheme(options.Theme, options.UseDarkColors);
-                conversationWindow.SetFieldOrder(options.ConversationFieldOrder);
+                conversationWindow.SetFieldOrder(ReadTreeOrder());
             }
         }
 
@@ -1092,6 +1092,12 @@ namespace OutlookMailTicker
             unreadWindow.Activate();
         }
 
+        private ConversationField[] ReadTreeOrder()
+        {
+            return ConversationFields.ReadEffectiveOrder(demo ? null : ConversationFields.AddinPath,
+                options.ConversationFieldOrder);
+        }
+
         private void ShowConversation(MailPreview mail)
         {
             if (!ExperimentalConversation.IsEnabled || exiting || settingsError != null || mail == null)
@@ -1116,6 +1122,7 @@ namespace OutlookMailTicker
                 conversationWindow = viewer;
             }
 
+            conversationWindow.SetFieldOrder(ReadTreeOrder());
             conversationWindow.SetLoading(mail);
             if (!conversationWindow.Visible)
                 conversationWindow.Show();

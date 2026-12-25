@@ -42,6 +42,32 @@ namespace OutlookMailTicker
             }));
         }
 
+        internal const string AddinFileName = "conversation-fields.v1.txt";
+
+        internal static string AddinPath
+        {
+            get
+            {
+                string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                return string.IsNullOrEmpty(documents) ? null :
+                    Path.Combine(documents, "Office Tools", "Config", "Add-in", AddinFileName);
+            }
+        }
+
+        internal static ConversationField[] ReadEffectiveOrder(string addinPath, ConversationField[] legacy)
+        {
+            if (string.IsNullOrEmpty(addinPath)) return legacy;
+            try
+            {
+                using (var stream = new FileStream(addinPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                using (var reader = new StreamReader(stream, StrictUtf8))
+                    return Parse(reader.ReadLine());
+            }
+            catch (IOException) { return legacy; }
+            catch (UnauthorizedAccessException) { return legacy; }
+            catch (DecoderFallbackException) { return legacy; }
+        }
+
         internal static ConversationField[] ReadSavedOrder(string path)
         {
             string value = null;

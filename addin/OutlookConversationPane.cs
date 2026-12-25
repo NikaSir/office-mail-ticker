@@ -22,6 +22,8 @@ namespace NikaS.OutlookMailTicker.Addin
         private const int Incoming = 1;
         private const int Outgoing = 2;
         private const int ReadConfirmed = 3;
+        private const int IncomingRead = 7;
+        private const int Delivered = 8;
         private const int IconWidth = 28;
         private const int IconHeight = 18;
         private const int PaneInset = 6;
@@ -334,9 +336,9 @@ namespace NikaS.OutlookMailTicker.Addin
             if (meetingImage != 0)
                 return meetingImage;
             if (message.Direction == PaneDirection.Incoming)
-                return Incoming;
+                return message.IsUnread ? Incoming : IncomingRead;
             if (message.Direction == PaneDirection.Outgoing)
-                return message.IsReadConfirmed ? ReadConfirmed : Outgoing;
+                return message.IsReadConfirmed ? ReadConfirmed : message.IsDeliveryConfirmed ? Delivered : Outgoing;
             return NeutralEnvelope;
         }
 
@@ -352,10 +354,11 @@ namespace NikaS.OutlookMailTicker.Addin
             if (meeting.Length > 0)
                 parts.Add(meeting);
             if (message.Direction == PaneDirection.Incoming)
-                parts.Add("Входящее");
+                parts.Add(message.IsUnread ? "Входящее, не прочитано" : "Входящее, прочитано");
             else if (message.Direction == PaneDirection.Outgoing)
                 parts.Add(meeting.Length == 0 && message.IsReadConfirmed
-                    ? "Исходящее, прочтение подтверждено" : "Исходящее");
+                    ? "Исходящее, прочтение подтверждено" : message.IsDeliveryConfirmed
+                        ? "Исходящее, доставка подтверждена" : "Исходящее, нет подтверждения доставки");
             else if (meeting.Length == 0)
                 parts.Add("Направление письма не определено");
             if (message.IsUnread)
@@ -424,28 +427,14 @@ namespace NikaS.OutlookMailTicker.Addin
             var next = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = size };
             try
             {
-                using (var strip = new Bitmap(ConversationMeeting.ImageCount * size.Width, size.Height, PixelFormat.Format32bppArgb))
+                using (var strip = new Bitmap((Delivered + 1) * size.Width, size.Height, PixelFormat.Format32bppArgb))
                 using (var graphics = Graphics.FromImage(strip))
-                using (var incomingPen = GlyphPen(incoming))
-                using (var incomingHead = new SolidBrush(incoming))
-                using (var outgoingPen = GlyphPen(outgoing))
-                using (var confirmation = GlyphPen(confirmed))
                 {
                     graphics.SmoothingMode = SmoothingMode.AntiAlias;
                     graphics.ScaleTransform(size.Width / (float)IconWidth, size.Height / (float)IconHeight);
-                    ConversationMeeting.DrawNeutralEnvelope(graphics, tree.ForeColor);
-                    GraphicsState unshifted = graphics.Save();
-                    graphics.TranslateTransform(IconWidth, 0);
-                    graphics.DrawLine(incomingPen, 6, 12, 14, 4);
-                    graphics.FillPolygon(incomingHead, new[] { new Point(3, 5), new Point(3, 15), new Point(13, 15) });
-                    for (int i = Outgoing; i <= ReadConfirmed; i++)
-                    {
-                        graphics.TranslateTransform(IconWidth, 0);
-                        graphics.DrawLine(outgoingPen, 4, 14, 14, 4);
-                        graphics.DrawLines(outgoingPen, new[] { new Point(7, 4), new Point(14, 4), new Point(14, 11) });
-                    }
-                    graphics.DrawLines(confirmation, new[] { new Point(18, 10), new Point(21, 13), new Point(26, 6) });
-                    graphics.Restore(unshifted);
+                    for (int i = 0; i < 4; i++) DrawMessageGlyph(graphics, i, i, tree.ForeColor, incoming, outgoing, confirmed);
+                    DrawMessageGlyph(graphics, IncomingRead, IncomingRead, tree.ForeColor, incoming, outgoing, confirmed);
+                    DrawMessageGlyph(graphics, Delivered, Delivered, tree.ForeColor, incoming, outgoing, confirmed);
                     ConversationMeeting.DrawGlyphs(graphics, tree.ForeColor, confirmed, declined);
                     // Force creation of the native list so it copies pixels before the bitmap is disposed.
                     if (next.Handle != IntPtr.Zero)
@@ -461,6 +450,34 @@ namespace NikaS.OutlookMailTicker.Addin
             if (icons != null)
                 icons.Dispose();
             icons = next;
+        }
+
+        private static void DrawMessageGlyph(Graphics g,int index,int direction,Color ink,Color incoming,Color outgoing,Color confirmed)
+        {
+            var state=g.Save();
+            g.TranslateTransform(index*IconWidth,0);
+            using(var pen=GlyphPen(direction==IncomingRead?confirmed:direction==Incoming?incoming:direction>=Outgoing?outgoing:ink))
+            {
+                if(direction>=Outgoing && direction!=IncomingRead){
+                    // Outgoing: contour paper plane.
+                    g.DrawLines(pen,new[]{new PointF(2,7),new PointF(16,2),new PointF(11,16),new PointF(8,10),new PointF(2,7)});
+                    g.DrawLine(pen,8,10,16,2);
+                }else{
+                    // Incoming: contour envelope; unknown remains neutral gray.
+                    g.DrawRectangle(pen,2,7,14,9);
+                    g.DrawLines(pen, direction==IncomingRead
+                        ? new[]{new PointF(2,7),new PointF(9,2),new PointF(16,7)}
+                        : new[]{new PointF(2,7),new PointF(9,12),new PointF(16,7)});
+                }
+                if(direction==ReadConfirmed || direction==Delivered){
+                    pen.Color=confirmed;
+                    float x=18;
+                    float y=9;
+                    g.DrawLines(pen,new[]{new PointF(x,y),new PointF(x+2,y+2),new PointF(x+5,y-3)});
+                    if (direction==ReadConfirmed) g.DrawLines(pen,new[]{new PointF(x+4,y),new PointF(x+6,y+2),new PointF(x+9,y-3)});
+                }
+            }
+            g.Restore(state);
         }
 
         private static Pen GlyphPen(Color color)

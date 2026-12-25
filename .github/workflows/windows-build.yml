@@ -265,3 +265,59 @@ jobs:
           path: ${{ runner.temp }}\ticker-settings-screenshots\*.png
           if-no-files-found: error
           retention-days: 7
+
+  # Authorized, one-shot stable publication: never runs for PRs or arbitrary pushes.
+  publish-stable:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private && startsWith(github.event.head_commit.message, 'Release Office Mail Ticker 0.4.56') }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Archive exact source revision for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/stable-release"
+          git archive --format=zip --prefix='office-mail-ticker/' -o "$RUNNER_TEMP/stable-release/OfficeMailTicker_0.4.56_source.zip" "$GITHUB_SHA"
+          unzip -tq "$RUNNER_TEMP/stable-release/OfficeMailTicker_0.4.56_source.zip"
+      - name: Upload exact source archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/stable-release/OfficeMailTicker_0.4.56_source.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish verified stable assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/stable-release"
+          # Read only artifacts of this successful workflow run, check trusted digest.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > "$RUNNER_TEMP/release-artifacts.json"
+          fetch_artifact() {
+            local name="$1" file="$2" id digest actual
+            id="$(jq -er --arg n "$name" '[.artifacts[] | select(.name==$n and .expired==false)] | if length==1 then .[0].id else error("missing or ambiguous CI artifact") end' "$RUNNER_TEMP/release-artifacts.json")"
+            digest="$(jq -er --arg n "$name" '.artifacts[] | select(.name==$n and .expired==false) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")' "$RUNNER_TEMP/release-artifacts.json")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            actual="$(sha256sum "$file" | cut -d' ' -f1)"
+            test "$actual" = "$digest"
+            unzip -tq "$file"
+          }
+          fetch_artifact 'OfficeMailTicker_0.4.56_win-x64.zip' 'OfficeMailTicker_0.4.56_win-x64.zip'
+          sha256sum ./*.zip | sed 's#  ./#  #' > SHA256SUMS.txt
+          if gh release view 'v0.4.56' --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace published assets."
+            exit 1
+          fi
+          gh release create 'v0.4.56' ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Office Mail Ticker 0.4.56' --notes 'Stable release accepted in Office Tools beta040. Windows x64, exact source and SHA-256 checksums. CI: https://github.com/NikaSir/office-mail-ticker/actions/runs/'"$GITHUB_RUN_ID" --latest=true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.56" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view 'v0.4.56' --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease

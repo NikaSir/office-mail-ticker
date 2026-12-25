@@ -464,10 +464,14 @@ namespace NikaS.OutlookMailTicker.Addin
                     g.DrawLine(pen,8,10,16,2);
                 }else{
                     // Incoming: contour envelope; unknown remains neutral gray.
-                    g.DrawRectangle(pen,2,7,14,9);
-                    g.DrawLines(pen, direction==IncomingRead
-                        ? new[]{new PointF(2,7),new PointF(9,2),new PointF(16,7)}
-                        : new[]{new PointF(2,7),new PointF(9,12),new PointF(16,7)});
+                    if (direction == IncomingRead)
+                    {
+                        g.DrawLines(pen, new[] { new Point(5, 9), new Point(5, 2),
+                            new Point(15, 2), new Point(15, 9) });
+                        g.DrawLine(pen, 8, 5, 12, 5);
+                    }
+                    g.DrawLines(pen, new[] { new Point(2, 7), new Point(2, 16),
+                        new Point(18, 16), new Point(18, 7), new Point(10, 12), new Point(2, 7) });
                 }
                 if(direction==ReadConfirmed || direction==Delivered){
                     pen.Color=confirmed;

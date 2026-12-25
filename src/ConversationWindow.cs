@@ -638,9 +638,14 @@ namespace OutlookMailTicker
         private static void DrawIncomingGlyph(Graphics graphics, Pen pen, int index, bool opened)
         {
             int x = index * GlyphWidth;
-            graphics.DrawRectangle(pen, x + 2, 7, 14, 9);
-            graphics.DrawLines(pen, new[] { new Point(x + 2, 7),
-                new Point(x + 9, opened ? 2 : 12), new Point(x + 16, 7) });
+            if (opened)
+            {
+                graphics.DrawLines(pen, new[] { new Point(x + 5, 9), new Point(x + 5, 2),
+                    new Point(x + 15, 2), new Point(x + 15, 9) });
+                graphics.DrawLine(pen, x + 8, 5, x + 12, 5);
+            }
+            graphics.DrawLines(pen, new[] { new Point(x + 2, 7), new Point(x + 2, 16),
+                new Point(x + 18, 16), new Point(x + 18, 7), new Point(x + 10, 12), new Point(x + 2, 7) });
         }
 
         private static void DrawChecks(Graphics graphics, Pen pen, int index, bool read)

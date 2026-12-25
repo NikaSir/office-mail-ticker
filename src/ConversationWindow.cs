@@ -508,7 +508,8 @@ namespace OutlookMailTicker
         private static string DescribeDirection(OutlookConversationNode item)
         {
             if (item.Direction == OutlookMessageDirection.Incoming)
-                return item.IsUnread ? "Входящее письмо · Не прочитано" : "Входящее письмо · Прочитано";
+                return item.Message.MeetingStatus != ConversationMeetingStatus.None ? "Входящее письмо" :
+                    item.IsUnread ? "Входящее письмо · Не прочитано" : "Входящее письмо · Прочитано";
             if (item.Direction == OutlookMessageDirection.Outgoing)
                 return item.IsReadConfirmed && item.Message.MeetingStatus == ConversationMeetingStatus.None
                     ? "Исходящее письмо · Прочтение подтверждено" : item.IsDeliveryConfirmed ? "Исходящее письмо · Доставка подтверждена" : "Исходящее письмо · Нет подтверждения доставки";

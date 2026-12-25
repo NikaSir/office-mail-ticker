@@ -22,9 +22,10 @@ namespace OutlookMailTicker
 
     internal static class OutlookReadReceipts
     {
-        internal static bool IsReadReceiptClass(string messageClass)
+        internal static bool IsReceiptClass(string messageClass)
         {
-            return IsReportClass(messageClass, ".IPNRN") || IsReportClass(messageClass, ".IPNNRN");
+            return IsReportClass(messageClass, ".IPNRN") || IsReportClass(messageClass, ".IPNNRN") ||
+                IsReportClass(messageClass, ".DR");
         }
 
         internal static OutlookConversationSnapshot Fold(OutlookConversationSnapshot snapshot,
@@ -38,18 +39,19 @@ namespace OutlookMailTicker
             foreach (OutlookConversationNode node in snapshot.Nodes)
             {
                 string messageClass = node.Message.MessageClass;
-                if (IsReportClass(messageClass, ".IPNRN"))
+                if (IsReportClass(messageClass, ".IPNRN") || IsReportClass(messageClass, ".DR"))
                 {
                     hidden.Add(node.Id);
                     positive.Add(node);
                 }
-                else if (IsReportClass(messageClass, ".IPNNRN"))
+                else if (IsReceiptClass(messageClass))
                     hidden.Add(node.Id);
             }
             if (hidden.Count == 0)
                 return snapshot;
 
             var confirmed = new HashSet<int>();
+            var delivered = new HashSet<int>();
             if (positive.Count > 0)
             {
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -85,7 +87,10 @@ namespace OutlookMailTicker
                         original = candidate.Key;
                     }
                     if (original != null)
-                        confirmed.Add(original.Id);
+                        {
+                        if (IsReportClass(report.Message.MessageClass, ".DR")) delivered.Add(original.Id);
+                        else confirmed.Add(original.Id);
+                    }
                 }
             }
 
@@ -96,10 +101,11 @@ namespace OutlookMailTicker
                     continue;
                 bool hiddenParent = IsHidden(node.ParentId, hidden);
                 bool readConfirmed = node.IsReadConfirmed || confirmed.Contains(node.Id);
-                visible.Add(hiddenParent || readConfirmed != node.IsReadConfirmed
+                bool deliveryConfirmed = node.IsDeliveryConfirmed || delivered.Contains(node.Id);
+                visible.Add(hiddenParent || readConfirmed != node.IsReadConfirmed || deliveryConfirmed != node.IsDeliveryConfirmed
                     ? new OutlookConversationNode(node.Id, hiddenParent ? null : node.ParentId, node.Message,
                         node.IsUnread, !hiddenParent && node.ParentFromHeader, node.Direction, readConfirmed,
-                        !hiddenParent && node.ParentInferred)
+                        !hiddenParent && node.ParentInferred, deliveryConfirmed)
                     : node);
             }
 

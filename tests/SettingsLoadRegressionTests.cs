@@ -186,93 +186,51 @@ internal static class SettingsLoadRegressionTests
             "Changing a returned order should not mutate settings.");
 
         using (var font = new Font("Segoe UI", 11f))
+        using (var dialog = new TickerSettingsDialog(current, 20, true, null, font))
         {
-            foreach (bool saveChanges in new[] { false, true })
+            dialog.Show();
+            Require(!FindControls(dialog).Any(control =>
+                control.AccessibleName == "Порядок полей в дереве переписки"), "Ticker must not edit tree settings");
+            dialog.ResetConfirmed();
+            dialog.AcceptButton.PerformClick();
+            Require(dialog.Result != null && dialog.Result.ConversationFieldOrder.SequenceEqual(original),
+                "Ticker reset and save must preserve the order until the add-in migrates it.");
+        }
+
+        string preference = path + ".tree";
+        int[] columns = { 2, 0, 1, 3, 5, 4 };
+        current.UnreadColumnOrder = columns;
+        try
+        {
+            Require(ConversationFields.ReadEffectiveOrder(preference, original).SequenceEqual(original),
+                "The old ticker order is the fallback until the add-in saves an order.");
+            using (var font = new Font("Segoe UI", 11f))
             using (var dialog = new TickerSettingsDialog(current, 20, true, null, font))
             {
                 dialog.Show();
-                var tabs = dialog.Controls.OfType<TabControl>().Single();
-                var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Письма");
-                tabs.SelectedTab = mail;
-                Control[] controls = FindControls(mail).ToArray();
-                var list = controls.OfType<ListBox>()
-                    .Single(item => item.AccessibleName == "Порядок полей в дереве переписки");
-                var up = controls.OfType<Button>().Single(button => button.AccessibleName == "Переместить поле выше");
-                var down = controls.OfType<Button>().Single(button => button.AccessibleName == "Переместить поле ниже");
-                mail.ScrollControlIntoView(list);
-                Application.DoEvents();
-                Require(list.Items.Cast<string>().SequenceEqual(new[] { "Тема", "Отправитель", "Дата и время" }) &&
-                    up.Text == "↑" && down.Text == "↓" && !up.Enabled && down.Enabled &&
-                    controls.OfType<Label>().Any(label => label.Text == "Папка отображается последней."),
-                    "Field order editor should open with the saved order and explain the final folder field.");
-                down.PerformClick();
-                Require(list.SelectedIndex == 1 && (string)list.SelectedItem == "Тема" && up.Enabled,
-                    "Moving a conversation field should retain selection and update the order.");
-
-                if (!saveChanges)
-                {
-                    CheckMailOrderLayout(dialog, mail, controls, list);
-                    var reset = FindControls(dialog).OfType<Button>().Single(button => button.Text == "Сбросить…");
-                    reset.ContextMenuStrip.Items[0].PerformClick();
-                    Require(list.Items.Cast<string>().SequenceEqual(TickerOptions.ConversationFieldLabels),
-                        "Resetting the mail tab should restore defaults in the settings draft.");
-                    dialog.CancelButton.PerformClick();
-                    Require(dialog.Result == null && current.ConversationFieldOrder.SequenceEqual(original),
-                        "Cancel should preserve the conversation order after edits and reset.");
-                    continue;
-                }
-
+                File.WriteAllText(preference, "Received,Subject,Sender");
                 dialog.AcceptButton.PerformClick();
-                ConversationField[] moved = { ConversationField.Sender, ConversationField.Subject, ConversationField.Received };
-                Require(dialog.Result != null && dialog.Result.ConversationFieldOrder.SequenceEqual(moved) &&
-                    current.ConversationFieldOrder.SequenceEqual(original) &&
-                    dialog.Result.UnreadColumnOrder.SequenceEqual(current.UnreadColumnOrder),
-                    "Save should return the field order without changing the source settings or unread columns.");
+                Require(dialog.Result != null && dialog.Result.UnreadColumnOrder.SequenceEqual(columns),
+                    "A stale Ticker settings dialog must preserve unread columns.");
                 File.WriteAllLines(path, dialog.Result.Serialize());
-                TickerOptions reloaded;
-                Require(TickerOptions.TryLoadFromPath(path, out reloaded, out error) &&
-                    reloaded.ConversationFieldOrder.SequenceEqual(moved),
-                    "The conversation field order should survive saving and reloading.");
             }
+            Require(TickerOptions.TryLoadFromPath(path, out current, out error) &&
+                current.ConversationFieldOrder.SequenceEqual(original) &&
+                ConversationFields.ReadEffectiveOrder(preference, current.ConversationFieldOrder)
+                    .SequenceEqual(new[] { ConversationField.Received, ConversationField.Subject, ConversationField.Sender, ConversationField.Folder }),
+                "An order saved by the add-in takes precedence after a stale Ticker save and reload.");
         }
-    }
+        finally { File.Delete(preference); }
 
-    private static void CheckMailOrderLayout(TickerSettingsDialog dialog, TabPage mail, Control[] controls,
-        ListBox fields)
-    {
-        var columns = controls.OfType<ListBox>()
-            .Single(item => item.AccessibleName == "Порядок столбцов списка непрочитанных");
-        var down = controls.OfType<Button>().Single(button => button.AccessibleName == "Переместить поле ниже");
-        Rectangle first = columns.RectangleToScreen(columns.ClientRectangle);
-        Rectangle second = fields.RectangleToScreen(fields.ClientRectangle);
-        Require(first.Top == second.Top && first.Right < second.Left,
-            "The two order editors should have top-aligned lists at the normal window width.");
+        var order = ConversationFields.ParseLayout("Folder,Subject,HiddenSender,Received");
+        var date = new DateTime(2026, 12, 25, 13, 0, 0);
+        Require(ConversationFields.Format(order, "Sender", date, "Subject", "Folder") ==
+            "Folder · Subject · 25.12.2026 13:00", "Folder is movable and sender can be hidden.");
+        order = ConversationFields.ParseLayout("HiddenFolder,HiddenSender");
+        Require(ConversationFields.Format(order, "Sender", date, "Subject", "Folder") ==
+            "25.12.2026 13:00 · Subject", "Time and subject remain required.");
 
-        int width = dialog.Width;
-        dialog.Width = dialog.MinimumSize.Width;
-        Application.DoEvents();
-        mail.ScrollControlIntoView(fields.Parent);
-        Application.DoEvents();
-        first = columns.RectangleToScreen(columns.ClientRectangle);
-        second = fields.RectangleToScreen(fields.ClientRectangle);
-        Rectangle viewport = mail.RectangleToScreen(mail.ClientRectangle);
-        Rectangle arrow = down.RectangleToScreen(down.ClientRectangle);
-        var save = (Control)dialog.AcceptButton;
-        Require(first.Left == second.Left && first.Bottom < second.Top &&
-            viewport.Contains(second) && viewport.Contains(arrow) && arrow.Right <= viewport.Right &&
-            arrow.Bottom < save.PointToScreen(Point.Empty).Y && !mail.HorizontalScroll.Visible,
-            "At the minimum width both panels should stack and their controls should scroll above the pinned footer.");
-        down.PerformClick();
-        Require(fields.SelectedIndex == fields.Items.Count - 1 && !down.Enabled,
-            "The narrow layout should keep the selected field movable up to the last row.");
 
-        dialog.Width = width;
-        Application.DoEvents();
-        first = columns.RectangleToScreen(columns.ClientRectangle);
-        second = fields.RectangleToScreen(fields.ClientRectangle);
-        Require(first.Top == second.Top && first.Right < second.Left && !down.Enabled &&
-            (string)fields.SelectedItem == "Тема" && (string)fields.Items[fields.Items.Count - 1] == "Тема",
-            "Restoring the wide layout should keep the draft, selection and boundary state.");
     }
 
     private static void CheckMessageWindowSettings(string path)
@@ -529,13 +487,13 @@ internal static class SettingsLoadRegressionTests
                 title.Parent.BackColor.ToArgb() == Color.FromArgb(255, 233, 168).ToArgb(),
                 "The NikaS settings header should show the demo title on the existing yellow background.");
             CheckSettingsHeaderAndTabs(dialog, title.Parent);
-            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общее");
-            var addresses = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения адресов");
+            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общие");
+            var addresses = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения");
             var theme = FindControls(display).OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
             var address = FindControls(addresses).OfType<TextBox>().Single(box => box.AccessibleName == "Адрес отправителя");
             var add = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Добавить адрес");
-            var remove = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Убрать из исключений");
-            var list = FindControls(addresses).OfType<ListBox>().Single();
+            var remove = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Убрать адрес");
+            var list = FindControls(addresses).OfType<ListBox>().Single(listBox => listBox.AccessibleName != "Исключённые папки");
             var empty = FindControls(addresses).OfType<Label>().Single(label => label.Text == "Нет исключённых адресов");
 
             tabs.SelectedTab = addresses;
@@ -641,7 +599,7 @@ internal static class SettingsLoadRegressionTests
             dialog.Show();
             dialog.Size = dialog.MinimumSize;
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общее");
+            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общие");
             tabs.SelectedTab = display;
             var placement = FindControls(display).OfType<ComboBox>()
                 .Single(box => box.AccessibleName == "Размер и положение");
@@ -649,10 +607,9 @@ internal static class SettingsLoadRegressionTests
             scroll.ScrollControlIntoView(placement);
             Application.DoEvents();
 
-            var version = display.Controls.OfType<Label>().Single();
+            var version = FindControls(dialog).OfType<Label>().Single(l => l.Text.StartsWith("Версия "));
             string versionText = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
-            Require(version.Visible && version.Text == versionText && version.Top == scroll.Bottom &&
-                version.Bottom == display.ClientSize.Height,
+            Require(version.Visible && version.Text == versionText && version.Parent.RectangleToScreen(version.Bounds).Top >= scroll.RectangleToScreen(scroll.ClientRectangle).Bottom,
                 "The version should stay visible below the scrolling controls at minimum settings size.");
             Require(placement.Items.Cast<string>().SequenceEqual(new[]
                 { "Оставить как есть", "На всю ширину экрана", twoScreens, "Сбросить размер и положение" }) &&
@@ -678,7 +635,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var display = dialog.Controls.OfType<TabControl>().Single().TabPages.Cast<TabPage>()
-                .Single(page => page.Text == "Общее");
+                .Single(page => page.Text == "Общие");
             var controls = FindControls(display).ToArray();
             var colorMode = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Цветовой режим");
             var theme = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
@@ -699,7 +656,7 @@ internal static class SettingsLoadRegressionTests
                     colorMode.ForeColor.ToArgb() == DarkColors.Ink.ToArgb() &&
                     speed.BackColor.ToArgb() == DarkColors.Canvas.ToArgb(),
                     "The settings surface, selection and numeric fields should use the dark palette immediately.");
-                var version = display.Controls.OfType<Label>().Single();
+                var version = FindControls(dialog).OfType<Label>().Single(l => l.Text.StartsWith("Версия "));
                 Require(ContrastRatio(version.ForeColor, display.BackColor) >= 4.5,
                     "The version caption should stay readable on the dark display tab.");
                 Require(title.Visible && ContrastRatio(title.ForeColor, title.Parent.BackColor) >= 4.5,
@@ -835,16 +792,18 @@ internal static class SettingsLoadRegressionTests
                     dialog.Show();
                     dialog.Size = dialog.MinimumSize;
                     var tabs = dialog.Controls.OfType<TabControl>().Single();
-                    var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Письма");
+                    var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оповещения");
                     tabs.SelectedTab = mail;
                     Control[] controls = FindControls(mail).ToArray();
+                    Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(new[] {
+                        "Общие", "Письма", "Исключения", "Отображение писем", "Outlook", "Оповещения" }), "UI v1.2 sections");
                     var heading = controls.OfType<Label>().Single(label => label.Text == "Уведомления");
                     var sound = controls.OfType<CheckBox>().Single(box => box.Text == "Звук при новом письме");
                     var choice = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Сигнал нового письма");
                     var wave = controls.OfType<TextBox>().Single(box => box.AccessibleName == "Путь к WAV-файлу");
                     var browse = controls.OfType<Button>().Single(button => button.AccessibleName == "Выбрать WAV-файл");
                     var preview = controls.OfType<Button>()
-                        .Single(button => button.AccessibleName == "Прослушать звук нового письма");
+                        .Single(button => button.AccessibleName == "Воспроизвести");
                     mail.ScrollControlIntoView(browse);
                     Application.DoEvents();
 
@@ -862,11 +821,10 @@ internal static class SettingsLoadRegressionTests
                     int previewInset = (int)Math.Round(10 * preview.DeviceDpi / 96f);
                     Require(preview.ClientSize.Width >= previewCaptionWidth + 2 * previewInset,
                         "The full sound preview caption should fit inside the button.");
-                    Require(!sound.Checked && preview.Enabled && wave.Visible && wave.Text == wavePath &&
-                        choice.SelectedIndex == custom, "A configured WAV should load and can be previewed even when notifications are off.");
-                    preview.PerformClick();
-                    Require(controls.OfType<Label>().Any(label => label.Visible && label.Text == "Не удалось воспроизвести WAV-файл."),
-                        "Previewing a missing WAV should report the failure without changing the saved choice.");
+                    Require(!sound.Checked && !preview.Enabled && wave.Visible && wave.Text == wavePath &&
+                        choice.SelectedIndex == custom, "A configured WAV should load and missing files must disable playback even when notifications are off.");
+                    var stop = controls.OfType<Button>().Single(button => button.AccessibleName == "Остановить");
+                    Require(!stop.Enabled && stop.Size == preview.Size, "Idle transport state and matching sizes");
                     choice.SelectedIndex = 1;
                     Require(!wave.Visible && !browse.Visible, "A Windows event should hide the file selector.");
                     choice.SelectedIndex = custom;
@@ -935,7 +893,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения папок");
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения");
             Control[] controls = FindControls(tabs.SelectedTab).ToArray();
             var folders = controls.OfType<ListBox>().Single(list => list.AccessibleName == "Исключённые папки");
             var add = controls.OfType<Button>().Single(button => button.Text == "Добавить папку…");
@@ -970,12 +928,44 @@ internal static class SettingsLoadRegressionTests
             Require(option.Visible && note.Visible && noteBounds.Left >= optionBounds.Right &&
                 noteBounds.Top < optionBounds.Bottom && optionBounds.Top < noteBounds.Bottom,
                 "The Outlook reopen help should sit on the same row as its checkbox.");
-            var hint = controls.OfType<Label>().Single(label => label.AccessibleName == "Управление деревом переписки");
-            var oneC = controls.OfType<Button>().Single(button => button.Text == "Установить «Вставить ссылку 1С»…");
-            Require(hint.Visible && hint.Text.Contains("Office Launcher") && oneC.Visible && !oneC.Enabled &&
-                !controls.OfType<Button>().Any(button => button.Text.Contains("«Дерево переписки»")),
-                "Outlook demo must direct tree management to Launcher; independent Office Link stays visible and disabled.");
-
+            Require(!controls.OfType<Button>().Any(button => button.Text.Contains("1С")),
+                "Standalone Outlook settings must not install Office extensions.");
+        }
+        foreach (var theme in new[] { TickerTheme.NikaS, TickerTheme.Classic })
+        foreach (bool reset in new[] { false, true })
+        using (var font = new Font("Segoe UI", 11f))
+        using (var dialog = new TickerSettingsDialog(new TickerOptions { Theme = theme,
+            LaunchOutlook = false, KeepOutlookRunning = false, CloseOutlookOnExit = true }, 20, false, null, font, true))
+        {
+            dialog.Show();
+            var tabs = dialog.Controls.OfType<TabControl>().Single();
+            Require(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(
+                new[] { "Общие", "Письма", "Исключения", "Отображение писем", "Оповещения" }) &&
+                !FindControls(dialog).OfType<Button>().Any(b => b.Text.Contains("1С") || b.Text == "Outlook"),
+                "Launcher owns Outlook settings in both styles.");
+            FindControls(dialog).OfType<CheckBox>().Single(b => b.Text == "Поверх окон").Checked = false;
+            if (reset) dialog.ResetConfirmed();
+            dialog.AcceptButton.PerformClick();
+            Require(dialog.Result != null && dialog.Result.AlwaysOnTop == reset, "Visible setting saved or reset");
+            string scratch = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllLines(scratch, dialog.Result.Serialize());
+                TickerOptions loaded;
+                Exception error;
+                Require(TickerOptions.TryLoadFromPath(scratch, out loaded, out error), "Reload isolated profile");
+                using (var standalone = new TickerSettingsDialog(loaded, 20, false, null, font))
+                {
+                    standalone.Show();
+                    var pages = standalone.Controls.OfType<TabControl>().Single();
+                    pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(p => p.Text == "Outlook");
+                    var boxes = FindControls(pages.SelectedTab).OfType<CheckBox>().ToArray();
+                    Require(boxes.Length == 3 && boxes.Count(b => b.Checked) == 1 &&
+                        boxes.Single(b => b.Checked).Text.StartsWith("Запрашивать закрытие Outlook"),
+                        "Managed save and reset must retain all three standalone choices");
+                }
+            }
+            finally { File.Delete(scratch); }
         }
     }
 
@@ -998,7 +988,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оформление");
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Отображение писем");
             Control[] controls = FindControls(tabs.SelectedTab).ToArray();
             Button[] buttons = controls.OfType<Button>().ToArray();
             Label[] captions = controls.OfType<Label>().ToArray();
@@ -1196,27 +1186,28 @@ internal static class SettingsLoadRegressionTests
             dialog.Icon = icon;
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            var appearance = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оформление");
+            var appearance = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Отображение писем");
             FindPreviewSelector(FindControls(appearance), 0).Checked = true;
-            CaptureSettingsTab(dialog, tabs, directory, "Общее", "Settings-Display.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Общие", "Settings-Display.png");
             CaptureSettingsTab(dialog, tabs, directory, "Письма", "Settings-Mail.png");
             TabPage mail = tabs.SelectedTab;
             int width = dialog.Width;
             dialog.Width = dialog.MinimumSize.Width;
             Application.DoEvents();
-            var fields = FindControls(mail).OfType<ListBox>()
-                .Single(item => item.AccessibleName == "Порядок полей в дереве переписки");
-            mail.ScrollControlIntoView(fields.Parent);
+            var columns = FindControls(mail).OfType<ListBox>()
+                .Single(item => item.AccessibleName == "Порядок столбцов списка непрочитанных");
+            mail.ScrollControlIntoView(columns.Parent);
             CaptureSettingsWindow(dialog, Path.Combine(directory, "Settings-Mail-Narrow.png"));
             dialog.Width = width;
             mail.AutoScrollPosition = Point.Empty;
+            tabs.SelectedIndex = tabs.TabCount - 1;
             var soundChoice = FindControls(tabs.SelectedTab).OfType<ComboBox>()
                 .Single(box => box.AccessibleName == "Сигнал нового письма");
             soundChoice.SelectedIndex = soundChoice.Items.Count - 1;
-            CaptureSettingsTab(dialog, tabs, directory, "Письма", "Settings-Mail-Custom.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Исключения папок", "Settings-Folder-Exclusions.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Исключения адресов", "Settings-Address-Exclusions.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Оформление", "Settings-Font-And-Color.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Оповещения", "Settings-Mail-Custom.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Исключения", "Settings-Folder-Exclusions.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Исключения", "Settings-Address-Exclusions.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Отображение писем", "Settings-Font-And-Color.png");
             CaptureSettingsTab(dialog, tabs, directory, "Outlook", "Settings-Outlook.png");
         }
     }

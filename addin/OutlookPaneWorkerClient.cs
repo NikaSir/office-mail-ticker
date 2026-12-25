@@ -90,8 +90,8 @@ namespace NikaS.OutlookMailTicker.Addin
             if (active == null)
                 return PaneConversation.Message("Панель переписки закрыта.");
             token.ThrowIfCancellationRequested();
-            OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId);
-            PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream);
+            OutlookPaneProtocol.WriteRequest(active.StandardInput.BaseStream, entryId, storeId, OutlookPaneProtocol.ReceiptVersion);
+            PaneConversation result = OutlookPaneProtocol.ReadConversation(active.StandardOutput.BaseStream, OutlookPaneProtocol.ReceiptVersion);
             if (result == null)
                 throw new EndOfStreamException();
             return result;

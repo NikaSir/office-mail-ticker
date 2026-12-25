@@ -151,6 +151,7 @@ namespace OutlookMailTicker
         internal bool AutoDock = true;
         internal bool PlayNewMailSound = true;
         internal string NewMailSoundChoice = MailNotificationSound.DefaultAlias;
+        internal string UrgentChoice = "", UrgentPath = "";
         internal string NewMailSoundPath = "";
         internal bool LaunchOutlook = true;
         internal bool KeepOutlookRunning = true;
@@ -368,6 +369,14 @@ namespace OutlookMailTicker
             options.ColorMode = ReadEnum(settings, "ColorMode", options.ColorMode);
             options.AlwaysOnTop = ReadBool(settings, "AlwaysOnTop", options.AlwaysOnTop);
             options.AutoDock = ReadBool(settings, "AutoDock", options.AutoDock);
+            string urgent;
+            if (settings.TryGetValue("UrgentChoice", out urgent) && !string.IsNullOrEmpty(urgent))
+                options.UrgentChoice = MailNotificationSound.NormalizeChoice(urgent);
+            if (settings.TryGetValue("UrgentPath", out urgent))
+            {
+                string decoded = Decode(urgent);
+                if (MailNotificationSound.IsLocalWavePath(decoded)) options.UrgentPath = decoded;
+            }
             options.PlayNewMailSound = ReadBool(settings, "PlayNewMailSound", options.PlayNewMailSound);
             string soundChoice, encodedSoundPath;
             if (settings.TryGetValue("NewMailSoundChoice", out soundChoice))
@@ -430,6 +439,8 @@ namespace OutlookMailTicker
                 "ColorMode=" + ColorMode,
                 "AlwaysOnTop=" + AlwaysOnTop,
                 "AutoDock=" + AutoDock,
+                "UrgentChoice=" + UrgentChoice,
+                "UrgentPath=" + Encode(UrgentPath),
                 "PlayNewMailSound=" + PlayNewMailSound,
                 "NewMailSoundChoice=" + NewMailSoundChoice,
                 "NewMailSoundPath=" + Encode(NewMailSoundPath),

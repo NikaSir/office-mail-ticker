@@ -8,7 +8,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: AssemblyVersion("0.4.56.0")]
+[assembly: AssemblyVersion("0.4.57.8")]
 [assembly: AssemblyInformationalVersion(OutlookMailTicker.TickerApplicationInfo.Version)]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
@@ -19,7 +19,7 @@ namespace OutlookMailTicker
 {
     internal static class TickerApplicationInfo
     {
-        internal const string Version = "0.4.56";
+        internal const string Version = "0.4.57-beta008";
     }
 
     internal static class Program
@@ -207,19 +207,23 @@ namespace OutlookMailTicker
             if (!demo)
             {
                 menu.Items.Add(open);
-                menu.Items.Add("Обновить сейчас", null, delegate
+            }
+            menu.Items.Add(toggle);
+            menu.Items.Add(new ToolStripSeparator());
+            if (!demo)
+            {
+                menu.Items.Add("Обновить", null, delegate
                 {
                     if (EnsureSettingsLoaded())
                         RequestRefresh();
                 });
             }
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(toggle);
             menu.Items.Add("Настройки…", null, delegate { Configure(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выход", null, delegate { RequestExit(); });
             foreach (ToolStripMenuItem item in menu.Items.OfType<ToolStripMenuItem>())
                 item.Font = interfaceFont;
+            menu.Items[demo ? 1 : 0].Font = new Font(interfaceFont, FontStyle.Bold);
             ApplyWindowColors();
             window.ContextMenuStrip = menu;
             window.SystemAppearanceChanged += OnSystemAppearanceChanged;
@@ -431,7 +435,7 @@ namespace OutlookMailTicker
             if (conversationWindow != null)
             {
                 conversationWindow.ApplyTheme(options.Theme, options.UseDarkColors);
-                conversationWindow.SetFieldOrder(options.ConversationFieldOrder);
+                conversationWindow.SetFieldOrder(ReadTreeOrder());
             }
         }
 
@@ -573,8 +577,9 @@ namespace OutlookMailTicker
                 token.ThrowIfCancellationRequested();
                 DateTime filteredAt = DateTime.Now;
                 MailPreview[] visible = FilterSnapshot(snapshot, requested, filteredAt);
-                bool newMail = since.HasValue && OutlookReader.HasNewUnread(previous, visible, since.Value);
-                return new RefreshResult(snapshot, visible, result.Failure, filteredAt, newMail);
+                bool urgent = false;
+                bool newMail = since.HasValue && OutlookReader.HasNewUnread(previous, visible, since.Value, out urgent);
+                return new RefreshResult(snapshot, visible, result.Failure, filteredAt, newMail, urgent);
             }, delegate(RefreshResult result, Exception error)
             {
                 scanCancellation = null;
@@ -596,7 +601,7 @@ namespace OutlookMailTicker
                         if (!snapshotIncomplete && cachedSnapshot != null)
                             lastSuccessfulRead = result.FilteredAt;
                         SetMessages(result.VisibleMessages, result.Failure == null ? null :
-                            "Часть папок Outlook недоступна (" + ErrorCode(result.Failure) + ")", result.NewMail);
+                            "Часть папок Outlook недоступна (" + ErrorCode(result.Failure) + ")", result.NewMail, result.Urgent);
                     }
                 }
 
@@ -618,16 +623,16 @@ namespace OutlookMailTicker
             internal readonly MailPreview[] VisibleMessages;
             internal readonly Exception Failure;
             internal readonly DateTime FilteredAt;
-            internal readonly bool NewMail;
+            internal readonly bool NewMail, Urgent;
 
             internal RefreshResult(MailPreview[] snapshot, MailPreview[] visibleMessages, Exception failure,
-                DateTime filteredAt, bool newMail)
+                DateTime filteredAt, bool newMail, bool urgent)
             {
                 Snapshot = snapshot;
                 VisibleMessages = visibleMessages;
                 Failure = failure;
                 FilteredAt = filteredAt;
-                NewMail = newMail;
+                NewMail = newMail; Urgent = urgent;
             }
         }
 
@@ -656,7 +661,7 @@ namespace OutlookMailTicker
             SetMessages(FilterSnapshot(cachedSnapshot, options, ageFilteredAt), statusText);
         }
 
-        private void SetMessages(MailPreview[] result, string customStatus = null, bool newMail = false)
+        private void SetMessages(MailPreview[] result, string customStatus = null, bool newMail = false, bool urgent = false)
         {
             messages = result;
             snapshotStatus = customStatus;
@@ -665,7 +670,7 @@ namespace OutlookMailTicker
             UpdateMailStatus(true);
             UpdateVisibility();
             UpdateAnimation();
-            MailNotificationSound.PlayForNewMail(newMail, HasMessages, options);
+            MailNotificationSound.PlayForNewMail(newMail, HasMessages, options, null, urgent);
         }
 
         private void UpdateMailStatus(bool mailChanged)
@@ -1087,6 +1092,12 @@ namespace OutlookMailTicker
             unreadWindow.Activate();
         }
 
+        private ConversationField[] ReadTreeOrder()
+        {
+            return ConversationFields.ReadEffectiveOrder(demo ? null : ConversationFields.AddinPath,
+                options.ConversationFieldOrder);
+        }
+
         private void ShowConversation(MailPreview mail)
         {
             if (!ExperimentalConversation.IsEnabled || exiting || settingsError != null || mail == null)
@@ -1111,6 +1122,7 @@ namespace OutlookMailTicker
                 conversationWindow = viewer;
             }
 
+            conversationWindow.SetFieldOrder(ReadTreeOrder());
             conversationWindow.SetLoading(mail);
             if (!conversationWindow.Visible)
                 conversationWindow.Show();

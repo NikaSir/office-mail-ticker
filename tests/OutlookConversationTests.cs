@@ -689,13 +689,17 @@ internal static class OutlookConversationTests
         var evidence = new Dictionary<int, OutlookReceiptEvidence>
         {
             { read.Id, new OutlookReceiptEvidence(null, "first@example.test", null, null) },
-            { unread.Id, new OutlookReceiptEvidence("later@example.test", null, null, null) }
+            { unread.Id, new OutlookReceiptEvidence("later@example.test", null, null, null) },
+            { delivery.Id, new OutlookReceiptEvidence("later@example.test", null, null, null) },
+            { bounce.Id, new OutlookReceiptEvidence("first@example.test", null, null, null) }
         };
         var result = FoldReceipts(snapshot, evidence);
-        Require(result.Nodes.Select(node => node.Id).SequenceEqual(new[] { sent.Id, unrelated.Id, inbound.Id, delivery.Id, bounce.Id }),
-            "Hide read and non-read receipts, while leaving delivery and non-delivery reports visible.");
+        Require(result.Nodes.Select(node => node.Id).SequenceEqual(new[] { sent.Id, unrelated.Id, inbound.Id, bounce.Id }),
+            "Hide matched delivery and read receipts. Keep failure reports visible.");
         Require(result.Nodes.Where(node => node.IsReadConfirmed).Select(node => node.Id).SequenceEqual(new[] { sent.Id }),
             "Only the exact outgoing original is checked, even if Outlook groups the read report below a different message.");
+        Require(result.Nodes.Where(node => node.IsDeliveryConfirmed).Select(node => node.Id).SequenceEqual(new[] { unrelated.Id }),
+            "Only a positive delivery report marks its exact outgoing original.");
         Require(result.SelectedId == inbound.Id && result.ReplyToId == null && result.IsPartial &&
             result.PartialStatus == partialStatus &&
             result.Nodes.Single(node => node.Id == inbound.Id).ParentId == null,

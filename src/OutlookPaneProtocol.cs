@@ -98,8 +98,10 @@ namespace OutlookMailTicker
         internal const byte ReceiptVersion = 5;
         internal const byte ReceiptAttachmentVersion = 6;
 
-        internal static bool HasIndexedAttachments(byte version) =>
-            version == IndexedAttachmentVersion || version == ReceiptAttachmentVersion;
+        internal static bool HasIndexedAttachments(byte version)
+        {
+            return version == IndexedAttachmentVersion || version == ReceiptAttachmentVersion;
+        }
         internal const int MaximumAttachments = 1024;
         private const byte Request = (byte)'Q';
         private const byte Response = (byte)'R';

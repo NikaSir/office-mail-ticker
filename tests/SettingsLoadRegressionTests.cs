@@ -837,6 +837,8 @@ internal static class SettingsLoadRegressionTests
                     var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оповещения");
                     tabs.SelectedTab = mail;
                     Control[] controls = FindControls(mail).ToArray();
+                    Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(new[] {
+                        "Общие", "Письма", "Исключения", "Отображение писем", "Оповещения", "Outlook" }), "UI v1.2 sections");
                     var heading = controls.OfType<Label>().Single(label => label.Text == "Уведомления");
                     var sound = controls.OfType<CheckBox>().Single(box => box.Text == "Звук при новом письме");
                     var choice = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Сигнал нового письма");

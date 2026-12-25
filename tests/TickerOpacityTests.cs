@@ -131,7 +131,7 @@ internal static class TickerOpacityTests
             {
                 dialog.Show();
                 var tabs = dialog.Controls.OfType<TabControl>().Single();
-                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оформление");
+                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Отображение писем");
                 var sample = (Panel)typeof(TickerSettingsDialog).GetField("sample", PrivateInstance).GetValue(dialog);
                 var transparency = (NumericUpDown)typeof(TickerSettingsDialog).GetField("transparency", PrivateInstance).GetValue(dialog);
                 using (var preview = new Bitmap(sample.Width, sample.Height))

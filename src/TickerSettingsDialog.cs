@@ -1475,6 +1475,8 @@ namespace OutlookMailTicker
             AddOutlookOption(table, launchOutlook);
             AddOutlookOption(table, keepOutlookRunning, "(если он закрылся в этом сеансе)");
             AddOutlookOption(table, closeOutlookOnExit);
+            AddWideRow(table, new Label { Text = "Управление надстройками в Office Launcher → Настройки → Расширения.",
+                AutoSize = true, MaximumSize = new Size(420, 0) });
             return MakePage("Outlook", table);
         }
 

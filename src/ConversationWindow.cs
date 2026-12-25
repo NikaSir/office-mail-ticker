@@ -15,6 +15,8 @@ namespace OutlookMailTicker
         private const int IncomingImage = 1;
         private const int OutgoingImage = 2;
         private const int ReadConfirmedImage = 3;
+        private const int IncomingReadImage = 7;
+        private const int DeliveredImage = 8;
         private const int GlyphWidth = 28;
         private const int GlyphHeight = 18;
         private const float GlyphStroke = 2.6f;
@@ -488,9 +490,9 @@ namespace OutlookMailTicker
             if (meeting != NoDirectionImage)
                 return meeting;
             if (item.Direction == OutlookMessageDirection.Incoming)
-                return IncomingImage;
+                return item.IsUnread ? IncomingImage : IncomingReadImage;
             if (item.Direction == OutlookMessageDirection.Outgoing)
-                return item.IsReadConfirmed ? ReadConfirmedImage : OutgoingImage;
+                return item.IsReadConfirmed ? ReadConfirmedImage : item.IsDeliveryConfirmed ? DeliveredImage : OutgoingImage;
             return NoDirectionImage;
         }
 
@@ -506,10 +508,10 @@ namespace OutlookMailTicker
         private static string DescribeDirection(OutlookConversationNode item)
         {
             if (item.Direction == OutlookMessageDirection.Incoming)
-                return "Входящее письмо";
+                return item.IsUnread ? "Входящее письмо · Не прочитано" : "Входящее письмо · Прочитано";
             if (item.Direction == OutlookMessageDirection.Outgoing)
                 return item.IsReadConfirmed && item.Message.MeetingStatus == ConversationMeetingStatus.None
-                    ? "Исходящее письмо · Прочтение подтверждено" : "Исходящее письмо";
+                    ? "Исходящее письмо · Прочтение подтверждено" : item.IsDeliveryConfirmed ? "Исходящее письмо · Доставка подтверждена" : "Исходящее письмо · Нет подтверждения доставки";
             return "";
         }
 
@@ -591,22 +593,23 @@ namespace OutlookMailTicker
             var images = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(width, height) };
             try
             {
-                using (var strip = new Bitmap(ConversationMeeting.ImageCount * width, height, PixelFormat.Format32bppArgb))
+                using (var strip = new Bitmap((DeliveredImage + 1) * width, height, PixelFormat.Format32bppArgb))
                 {
                     using (var graphics = Graphics.FromImage(strip))
                     using (var incomingPen = NewGlyphPen(incoming))
-                    using (var incomingHead = new SolidBrush(incoming))
                     using (var outgoingPen = NewGlyphPen(outgoing))
                     using (var confirmedPen = NewGlyphPen(confirmed))
                     {
                         graphics.SmoothingMode = SmoothingMode.AntiAlias;
                         graphics.ScaleTransform(width / (float)GlyphWidth, height / (float)GlyphHeight);
                         ConversationMeeting.DrawNeutralEnvelope(graphics, tree.ForeColor);
-                        DrawIncomingGlyph(graphics, incomingPen, incomingHead);
+                        DrawIncomingGlyph(graphics, incomingPen, IncomingImage, false);
+                        DrawIncomingGlyph(graphics, confirmedPen, IncomingReadImage, true);
+                        DrawOutgoingGlyph(graphics, outgoingPen, DeliveredImage);
+                        DrawChecks(graphics, confirmedPen, DeliveredImage, false);
                         DrawOutgoingGlyph(graphics, outgoingPen, OutgoingImage);
                         DrawOutgoingGlyph(graphics, outgoingPen, ReadConfirmedImage);
-                        int x = ReadConfirmedImage * GlyphWidth;
-                        graphics.DrawLines(confirmedPen, new[] { new Point(x + 18, 10), new Point(x + 21, 13), new Point(x + 26, 6) });
+                        DrawChecks(graphics, confirmedPen, ReadConfirmedImage, true);
                         ConversationMeeting.DrawGlyphs(graphics, tree.ForeColor, confirmed, declined);
                     }
                     // Copy the strip into the native list before disposing its bitmap.
@@ -631,11 +634,19 @@ namespace OutlookMailTicker
             return new Pen(color, GlyphStroke) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         }
 
-        private static void DrawIncomingGlyph(Graphics graphics, Pen pen, Brush head)
+        private static void DrawIncomingGlyph(Graphics graphics, Pen pen, int index, bool opened)
         {
-            int x = IncomingImage * GlyphWidth;
-            graphics.DrawLine(pen, x + 6, 12, x + 14, 4);
-            graphics.FillPolygon(head, new[] { new Point(x + 3, 5), new Point(x + 3, 15), new Point(x + 13, 15) });
+            int x = index * GlyphWidth;
+            graphics.DrawRectangle(pen, x + 2, 7, 14, 9);
+            graphics.DrawLines(pen, new[] { new Point(x + 2, 7),
+                new Point(x + 9, opened ? 2 : 12), new Point(x + 16, 7) });
+        }
+
+        private static void DrawChecks(Graphics graphics, Pen pen, int index, bool read)
+        {
+            int x = index * GlyphWidth + 18;
+            graphics.DrawLines(pen, new[] { new Point(x, 9), new Point(x + 2, 11), new Point(x + 5, 6) });
+            if (read) graphics.DrawLines(pen, new[] { new Point(x + 4, 9), new Point(x + 6, 11), new Point(x + 9, 6) });
         }
 
         private static void DrawOutgoingGlyph(Graphics graphics, Pen pen, int index)

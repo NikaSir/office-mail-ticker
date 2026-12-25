@@ -534,7 +534,7 @@ internal static class SettingsLoadRegressionTests
             var theme = FindControls(display).OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
             var address = FindControls(addresses).OfType<TextBox>().Single(box => box.AccessibleName == "Адрес отправителя");
             var add = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Добавить адрес");
-            var remove = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Убрать из исключений");
+            var remove = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Убрать адрес");
             var list = FindControls(addresses).OfType<ListBox>().Single(listBox => listBox.AccessibleName != "Исключённые папки");
             var empty = FindControls(addresses).OfType<Label>().Single(label => label.Text == "Нет исключённых адресов");
 

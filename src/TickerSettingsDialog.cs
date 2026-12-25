@@ -144,7 +144,7 @@ namespace OutlookMailTicker
             FormattingEnabled = true
         };
         private readonly NikaSSettingsButton addFolder = MakeExceptionButton("Добавить папку…");
-        private readonly NikaSSettingsButton removeFolder = MakeExceptionButton("Убрать из исключений");
+        private readonly NikaSSettingsButton removeFolder = MakeExceptionButton("Убрать папку");
         private readonly NikaSSettingsButton clearFolders = MakeExceptionButton("Очистить исключения папок");
         private readonly ListBox excludedSenders = new ListBox
         {
@@ -169,7 +169,7 @@ namespace OutlookMailTicker
         private readonly Label senderAddressError = new Label { AutoSize = true, Visible = false };
         private readonly NikaSSettingsButton saveAddress = MakeExceptionButton("Добавить адрес");
         private readonly NikaSSettingsButton addAddress = MakeExceptionButton("Добавить адрес…");
-        private readonly NikaSSettingsButton removeAddress = MakeExceptionButton("Убрать из исключений");
+        private readonly NikaSSettingsButton removeAddress = MakeExceptionButton("Убрать адрес");
         private readonly TableLayoutPanel addressEditor = new TableLayoutPanel
         {
             AutoSize = true,

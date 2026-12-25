@@ -198,15 +198,30 @@ internal static class SettingsLoadRegressionTests
         }
 
         string preference = path + ".tree";
+        int[] columns = { 2, 0, 1, 3, 5, 4 };
+        current.UnreadColumnOrder = columns;
         try
         {
             Require(ConversationFields.ReadEffectiveOrder(preference, original).SequenceEqual(original),
                 "The old ticker order is the fallback until the add-in saves an order.");
-            File.WriteAllText(preference, "Received,Subject,Sender");
-            Require(ConversationFields.ReadEffectiveOrder(preference, original)[0] == ConversationField.Received,
-                "An order saved by the add-in takes precedence.");
+            using (var font = new Font("Segoe UI", 11f))
+            using (var dialog = new TickerSettingsDialog(current, 20, true, null, font))
+            {
+                dialog.Show();
+                File.WriteAllText(preference, "Received,Subject,Sender");
+                dialog.AcceptButton.PerformClick();
+                Require(dialog.Result != null && dialog.Result.UnreadColumnOrder.SequenceEqual(columns),
+                    "A stale Ticker settings dialog must preserve unread columns.");
+                File.WriteAllLines(path, dialog.Result.Serialize());
+            }
+            Require(TickerOptions.TryLoadFromPath(path, out current, out error) &&
+                current.ConversationFieldOrder.SequenceEqual(original) &&
+                ConversationFields.ReadEffectiveOrder(preference, current.ConversationFieldOrder)
+                    .SequenceEqual(new[] { ConversationField.Received, ConversationField.Subject, ConversationField.Sender }),
+                "An order saved by the add-in takes precedence after a stale Ticker save and reload.");
         }
         finally { File.Delete(preference); }
+
     }
 
     private static void CheckMessageWindowSettings(string path)
@@ -1170,9 +1185,9 @@ internal static class SettingsLoadRegressionTests
             int width = dialog.Width;
             dialog.Width = dialog.MinimumSize.Width;
             Application.DoEvents();
-            var fields = FindControls(mail).OfType<ListBox>()
-                .Single(item => item.AccessibleName == "Порядок полей в дереве переписки");
-            mail.ScrollControlIntoView(fields.Parent);
+            var columns = FindControls(mail).OfType<ListBox>()
+                .Single(item => item.AccessibleName == "Порядок столбцов списка непрочитанных");
+            mail.ScrollControlIntoView(columns.Parent);
             CaptureSettingsWindow(dialog, Path.Combine(directory, "Settings-Mail-Narrow.png"));
             dialog.Width = width;
             mail.AutoScrollPosition = Point.Empty;

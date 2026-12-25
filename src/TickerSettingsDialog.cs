@@ -24,6 +24,7 @@ namespace OutlookMailTicker
         private readonly TabPage cardAppearanceTab;
         private readonly TabPage outlookTab;
         private readonly Font tabFont;
+        private readonly Font settingsTabFont;
         private readonly TableLayoutPanel footer;
         private readonly ToolStripRenderer darkMenuRenderer = new TickerDarkMenuRenderer();
         private readonly Label displayVersion = new Label
@@ -181,7 +182,7 @@ namespace OutlookMailTicker
         private readonly NikaSSettingsButton resetButton = new NikaSSettingsButton
         {
             Text = "Сбросить…",
-            Kind = NikaSSettingsButtonKind.Text,
+            Kind = NikaSSettingsButtonKind.Neutral,
             AccessibleDescription = "Открывает команды сброса настроек.",
             AutoSize = true
         };
@@ -271,7 +272,8 @@ namespace OutlookMailTicker
                 Disposed += delegate { launchOutlook.Dispose(); keepOutlookRunning.Dispose(); closeOutlookOnExit.Dispose(); };
             }
             tabs.TabPages.Add(soundTab);
-            tabs.Font = tabFont;
+            settingsTabFont = new Font(interfaceFont.FontFamily, 12f, FontStyle.Bold, GraphicsUnit.Point);
+            tabs.Font = settingsTabFont;
             tabs.Multiline = true;
             tabs.Padding = new Point(9, 7);
             tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
@@ -335,7 +337,7 @@ namespace OutlookMailTicker
             cancel.MinimumSize = new Size(94, 36);
             apply.MinimumSize = new Size(108, 36);
             apply.Font = tabFont;
-            resetButton.MinimumSize = new Size(0, 36);
+            resetButton.MinimumSize = new Size(96, 36);
             resetButton.Anchor = AnchorStyles.Left;
             commit.Controls.Add(cancel);
             commit.Controls.Add(apply);
@@ -511,7 +513,7 @@ namespace OutlookMailTicker
                 : (highContrast ? SystemColors.ControlText : Color.FromArgb(30, 44, 60));
             using (var fill = new SolidBrush(background))
                 args.Graphics.FillRectangle(fill, args.Bounds);
-            TextRenderer.DrawText(args.Graphics, tabs.TabPages[args.Index].Text, tabFont, args.Bounds, foreground,
+            TextRenderer.DrawText(args.Graphics, tabs.TabPages[args.Index].Text, settingsTabFont, args.Bounds, foreground,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
 
@@ -1966,6 +1968,7 @@ namespace OutlookMailTicker
             {
                 senderMenu.Dispose();
                 resetMenu.Dispose();
+                settingsTabFont.Dispose();
                 tabFont.Dispose();
             }
         }

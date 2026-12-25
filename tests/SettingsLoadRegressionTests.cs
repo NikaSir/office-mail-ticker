@@ -217,10 +217,19 @@ internal static class SettingsLoadRegressionTests
             Require(TickerOptions.TryLoadFromPath(path, out current, out error) &&
                 current.ConversationFieldOrder.SequenceEqual(original) &&
                 ConversationFields.ReadEffectiveOrder(preference, current.ConversationFieldOrder)
-                    .SequenceEqual(new[] { ConversationField.Received, ConversationField.Subject, ConversationField.Sender }),
+                    .SequenceEqual(new[] { ConversationField.Received, ConversationField.Subject, ConversationField.Sender, ConversationField.Folder }),
                 "An order saved by the add-in takes precedence after a stale Ticker save and reload.");
         }
         finally { File.Delete(preference); }
+
+        var order = ConversationFields.ParseLayout("Folder,Subject,HiddenSender,Received");
+        var date = new DateTime(2026, 12, 25, 13, 0, 0);
+        Require(ConversationFields.Format(order, "Sender", date, "Subject", "Folder") ==
+            "Folder · Subject · 25.12.2026 13:00", "Folder is movable and sender can be hidden.");
+        order = ConversationFields.ParseLayout("HiddenFolder,HiddenSender");
+        Require(ConversationFields.Format(order, "Sender", date, "Subject", "Folder") ==
+            "25.12.2026 13:00 · Subject", "Time and subject remain required.");
+
 
     }
 

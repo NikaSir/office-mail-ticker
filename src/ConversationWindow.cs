@@ -110,7 +110,7 @@ namespace OutlookMailTicker
         {
             this.demo = demo;
             this.openMessage = openMessage;
-            this.fieldOrder = ConversationFields.Normalize(fieldOrder);
+            this.fieldOrder = ConversationFields.NormalizeLayout(fieldOrder);
             Text = demo ? "Переписка Outlook — демо" : "Переписка Outlook";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleDimensions = new SizeF(96, 96);
@@ -218,7 +218,7 @@ namespace OutlookMailTicker
 
         internal void SetFieldOrder(ConversationField[] fieldOrder)
         {
-            this.fieldOrder = ConversationFields.Normalize(fieldOrder);
+            this.fieldOrder = ConversationFields.NormalizeLayout(fieldOrder);
             UpdateRequestedMessage();
             tree.BeginUpdate();
             try

@@ -6,7 +6,7 @@ using System.Text;
 
 namespace OutlookMailTicker
 {
-    internal enum ConversationField { Sender, Received, Subject }
+    internal enum ConversationField { Sender, Received, Subject, Folder, HiddenSender, HiddenFolder }
 
     internal static class ConversationFields
     {
@@ -42,6 +42,44 @@ namespace OutlookMailTicker
             }));
         }
 
+        internal static ConversationField VisibleField(ConversationField field)
+        {
+            if (field == ConversationField.HiddenSender) return ConversationField.Sender;
+            if (field == ConversationField.HiddenFolder) return ConversationField.Folder;
+            return field;
+        }
+
+        internal static ConversationField[] NormalizeLayout(IEnumerable<ConversationField> order)
+        {
+            var fields = new List<ConversationField>(4);
+            var seen = new HashSet<ConversationField>();
+            if (order != null)
+                foreach (var field in order)
+                {
+                    var visible = VisibleField(field);
+                    if (visible >= ConversationField.Sender && visible <= ConversationField.Folder && seen.Add(visible))
+                        fields.Add(field);
+                }
+
+            foreach (var field in DefaultOrder)
+                if (seen.Add(field)) fields.Add(field);
+            if (seen.Add(ConversationField.Folder)) fields.Add(ConversationField.Folder);
+            return fields.ToArray();
+        }
+
+        internal static ConversationField[] ParseLayout(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return NormalizeLayout(null);
+            var fields = new List<ConversationField>();
+            foreach (string token in text.Split(','))
+            {
+                ConversationField field;
+                string name = token.Trim();
+                if (Enum.TryParse(name, out field) && field.ToString() == name) fields.Add(field);
+            }
+            return NormalizeLayout(fields);
+        }
+
         internal const string AddinFileName = "conversation-fields.v1.txt";
 
         internal static string AddinPath
@@ -61,7 +99,7 @@ namespace OutlookMailTicker
             {
                 using (var stream = new FileStream(addinPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 using (var reader = new StreamReader(stream, StrictUtf8))
-                    return Parse(reader.ReadLine());
+                    return ParseLayout(reader.ReadLine());
             }
             catch (IOException) { return legacy; }
             catch (UnauthorizedAccessException) { return legacy; }
@@ -93,7 +131,7 @@ namespace OutlookMailTicker
         internal static string Format(ConversationField[] order, string sender, DateTime date, string subject, string folder)
         {
             var parts = new List<string>(4);
-            foreach (ConversationField field in order)
+            foreach (ConversationField field in NormalizeLayout(order))
             {
                 switch (field)
                 {
@@ -107,11 +145,12 @@ namespace OutlookMailTicker
                     case ConversationField.Subject:
                         parts.Add(OneLine(subject, "(Без темы)"));
                         break;
+                    case ConversationField.Folder:
+                        string folderName = OneLine(folder, "");
+                        if (folderName.Length > 0) parts.Add(folderName);
+                        break;
                 }
             }
-            string folderName = OneLine(folder, "");
-            if (folderName.Length > 0)
-                parts.Add(folderName);
             return string.Join(" · ", parts);
         }
 

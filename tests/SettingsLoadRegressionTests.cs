@@ -970,12 +970,23 @@ internal static class SettingsLoadRegressionTests
             Require(option.Visible && note.Visible && noteBounds.Left >= optionBounds.Right &&
                 noteBounds.Top < optionBounds.Bottom && optionBounds.Top < noteBounds.Bottom,
                 "The Outlook reopen help should sit on the same row as its checkbox.");
-            var hint = controls.OfType<Label>().Single(label => label.AccessibleName == "Управление деревом переписки");
-            var oneC = controls.OfType<Button>().Single(button => button.Text == "Установить «Вставить ссылку 1С»…");
-            Require(hint.Visible && hint.Text.Contains("Office Launcher") && oneC.Visible && !oneC.Enabled &&
-                !controls.OfType<Button>().Any(button => button.Text.Contains("«Дерево переписки»")),
-                "Outlook demo must direct tree management to Launcher; independent Office Link stays visible and disabled.");
-
+            Require(!controls.OfType<Button>().Any(button => button.Text.Contains("1С")),
+                "Standalone Outlook settings must not install Office extensions.");
+        }
+        foreach (var theme in new[] { TickerTheme.NikaS, TickerTheme.Classic })
+        using (var font = new Font("Segoe UI", 11f))
+        using (var dialog = new TickerSettingsDialog(new TickerOptions { Theme = theme,
+            LaunchOutlook = true, KeepOutlookRunning = true, CloseOutlookOnExit = true }, 20, false, null, font, true))
+        {
+            dialog.Show();
+            var tabs = dialog.Controls.OfType<TabControl>().Single();
+            Require(tabs.TabPages.Cast<TabPage>().Select(page => page.Text).SequenceEqual(
+                new[] { "Общие", "Письма", "Исключения", "Отображение писем", "Оповещения" }) &&
+                !FindControls(dialog).OfType<Button>().Any(b => b.Text.Contains("1С") || b.Text == "Outlook"),
+                "Launcher owns Outlook settings in both styles.");
+            dialog.AcceptButton.PerformClick();
+            Require(dialog.Result != null && dialog.Result.LaunchOutlook && dialog.Result.KeepOutlookRunning &&
+                dialog.Result.CloseOutlookOnExit, "Saving managed settings must preserve standalone options.");
         }
     }
 

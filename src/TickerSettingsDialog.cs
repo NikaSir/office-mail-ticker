@@ -133,7 +133,6 @@ namespace OutlookMailTicker
         {
             Text = "Запрашивать закрытие Outlook при выходе из трекера", AutoSize = true
         };
-        private readonly NikaSSettingsButton installOneCButton = MakeExceptionButton("Установить «Вставить ссылку 1С»…");
         private readonly ListBox folders = new ListBox
         {
             AccessibleName = "Исключённые папки",
@@ -261,9 +260,16 @@ namespace OutlookMailTicker
             foldersTab.Text = "Исключения";
             soundTab = BuildSounds();
             cardAppearanceTab = BuildCardAppearanceTab();
-            outlookTab = BuildOutlookTab(demo);
-            if(managedByLauncher){launchOutlook.Enabled=keepOutlookRunning.Enabled=closeOutlookOnExit.Enabled=false;launchOutlook.Text+=" (Launcher)";}
-            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, cardAppearanceTab, soundTab, outlookTab });
+            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, cardAppearanceTab, soundTab });
+            if (!managedByLauncher)
+            {
+                outlookTab = BuildOutlookTab();
+                tabs.TabPages.Add(outlookTab);
+            }
+            else
+            {
+                Disposed += delegate { launchOutlook.Dispose(); keepOutlookRunning.Dispose(); closeOutlookOnExit.Dispose(); };
+            }
             tabs.Font = tabFont;
             tabs.Multiline = true;
             tabs.Padding = new Point(9, 7);
@@ -405,7 +411,7 @@ namespace OutlookMailTicker
             RefreshAddressList();
             senderAddressError.ForeColor = settingsDark ? Color.FromArgb(0xFF, 0xAD, 0xAA) :
                 palette ? Color.FromArgb(151, 34, 31) : SystemColors.ControlText;
-            outlookReopenHint.ForeColor = SystemInformation.HighContrast ? SystemColors.ControlText : SettingsSecondary;
+            if (outlookReopenHint != null) outlookReopenHint.ForeColor = SystemInformation.HighContrast ? SystemColors.ControlText : SettingsSecondary;
             mailSoundStatus.ForeColor = SystemInformation.HighContrast ? SystemColors.ControlText : SettingsSecondary;
             saveAddress.Kind = NikaSSettingsButtonKind.Neutral;
             ApplyButtonTheme(saveAddress);
@@ -416,7 +422,6 @@ namespace OutlookMailTicker
             ApplyButtonTheme(moveColumnDown);
             ApplyButtonTheme(moveFieldUp);
             ApplyButtonTheme(moveFieldDown);
-            ApplyButtonTheme(installOneCButton);
             ApplyButtonTheme(cancel);
             ApplyButtonTheme(resetButton);
             foreach (NikaSSettingsButton font in cardFonts)
@@ -1463,22 +1468,13 @@ namespace OutlookMailTicker
             }
         }
 
-        private TabPage BuildOutlookTab(bool demo)
+        private TabPage BuildOutlookTab()
         {
             TableLayoutPanel table = MakeTable();
             table.Padding = new Padding(18, 12, 18, 12);
             AddOutlookOption(table, launchOutlook);
             AddOutlookOption(table, keepOutlookRunning, "(если он закрылся в этом сеансе)");
             AddOutlookOption(table, closeOutlookOnExit);
-            AddWideRow(table, AppearanceHeading("Кнопки на ленте Outlook"));
-            installOneCButton.AccessibleDescription = "Устанавливает кнопку «Вставить ссылку 1С» в классическом Outlook x64.";
-            installOneCButton.Enabled = !demo;
-            installOneCButton.Click += delegate { OneCOfficeSetup.Install(this); };
-            AddWideRow(table, installOneCButton);
-            AddWideRow(table, new Label { Text = "Дерево переписки: настройки Office Tools Add-in. Прежняя регистрация — Office Launcher → Расширения.",
-                AutoSize = true, AccessibleName = "Управление деревом переписки" });
-            if (demo)
-                AddWideRow(table, new Label { Text = "Установка ссылки 1С доступна при обычном запуске Ленты.", AutoSize = true });
             return MakePage("Outlook", table);
         }
 
@@ -1650,7 +1646,14 @@ namespace OutlookMailTicker
             if (confirmation != DialogResult.OK)
                 return;
 
+            var previous = draft;
             draft = new TickerOptions();
+            if (outlookTab == null)
+            {
+                draft.LaunchOutlook = previous.LaunchOutlook;
+                draft.KeepOutlookRunning = previous.KeepOutlookRunning;
+                draft.CloseOutlookOnExit = previous.CloseOutlookOnExit;
+            }
             LoadDraft(new TickerLayout().Transparency);
         }
 

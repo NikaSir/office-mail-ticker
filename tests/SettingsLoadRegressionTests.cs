@@ -529,13 +529,13 @@ internal static class SettingsLoadRegressionTests
                 title.Parent.BackColor.ToArgb() == Color.FromArgb(255, 233, 168).ToArgb(),
                 "The NikaS settings header should show the demo title on the existing yellow background.");
             CheckSettingsHeaderAndTabs(dialog, title.Parent);
-            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общее");
-            var addresses = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения адресов");
+            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общие");
+            var addresses = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения");
             var theme = FindControls(display).OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
             var address = FindControls(addresses).OfType<TextBox>().Single(box => box.AccessibleName == "Адрес отправителя");
             var add = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Добавить адрес");
             var remove = FindControls(addresses).OfType<Button>().Single(button => button.Text == "Убрать из исключений");
-            var list = FindControls(addresses).OfType<ListBox>().Single();
+            var list = FindControls(addresses).OfType<ListBox>().Single(listBox => listBox.AccessibleName != "Исключённые папки");
             var empty = FindControls(addresses).OfType<Label>().Single(label => label.Text == "Нет исключённых адресов");
 
             tabs.SelectedTab = addresses;
@@ -641,7 +641,7 @@ internal static class SettingsLoadRegressionTests
             dialog.Show();
             dialog.Size = dialog.MinimumSize;
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общее");
+            var display = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Общие");
             tabs.SelectedTab = display;
             var placement = FindControls(display).OfType<ComboBox>()
                 .Single(box => box.AccessibleName == "Размер и положение");
@@ -649,10 +649,9 @@ internal static class SettingsLoadRegressionTests
             scroll.ScrollControlIntoView(placement);
             Application.DoEvents();
 
-            var version = display.Controls.OfType<Label>().Single();
+            var version = FindControls(dialog).OfType<Label>().Single(l => l.Text.StartsWith("Версия "));
             string versionText = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
-            Require(version.Visible && version.Text == versionText && version.Top == scroll.Bottom &&
-                version.Bottom == display.ClientSize.Height,
+            Require(version.Visible && version.Text == versionText && version.Parent.RectangleToScreen(version.Bounds).Top >= scroll.RectangleToScreen(scroll.ClientRectangle).Bottom,
                 "The version should stay visible below the scrolling controls at minimum settings size.");
             Require(placement.Items.Cast<string>().SequenceEqual(new[]
                 { "Оставить как есть", "На всю ширину экрана", twoScreens, "Сбросить размер и положение" }) &&
@@ -678,7 +677,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var display = dialog.Controls.OfType<TabControl>().Single().TabPages.Cast<TabPage>()
-                .Single(page => page.Text == "Общее");
+                .Single(page => page.Text == "Общие");
             var controls = FindControls(display).ToArray();
             var colorMode = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Цветовой режим");
             var theme = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Оформление");
@@ -699,7 +698,7 @@ internal static class SettingsLoadRegressionTests
                     colorMode.ForeColor.ToArgb() == DarkColors.Ink.ToArgb() &&
                     speed.BackColor.ToArgb() == DarkColors.Canvas.ToArgb(),
                     "The settings surface, selection and numeric fields should use the dark palette immediately.");
-                var version = display.Controls.OfType<Label>().Single();
+                var version = FindControls(dialog).OfType<Label>().Single(l => l.Text.StartsWith("Версия "));
                 Require(ContrastRatio(version.ForeColor, display.BackColor) >= 4.5,
                     "The version caption should stay readable on the dark display tab.");
                 Require(title.Visible && ContrastRatio(title.ForeColor, title.Parent.BackColor) >= 4.5,
@@ -835,7 +834,7 @@ internal static class SettingsLoadRegressionTests
                     dialog.Show();
                     dialog.Size = dialog.MinimumSize;
                     var tabs = dialog.Controls.OfType<TabControl>().Single();
-                    var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Письма");
+                    var mail = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оповещения");
                     tabs.SelectedTab = mail;
                     Control[] controls = FindControls(mail).ToArray();
                     var heading = controls.OfType<Label>().Single(label => label.Text == "Уведомления");
@@ -844,7 +843,7 @@ internal static class SettingsLoadRegressionTests
                     var wave = controls.OfType<TextBox>().Single(box => box.AccessibleName == "Путь к WAV-файлу");
                     var browse = controls.OfType<Button>().Single(button => button.AccessibleName == "Выбрать WAV-файл");
                     var preview = controls.OfType<Button>()
-                        .Single(button => button.AccessibleName == "Прослушать звук нового письма");
+                        .Single(button => button.AccessibleName == "Воспроизвести");
                     mail.ScrollControlIntoView(browse);
                     Application.DoEvents();
 
@@ -862,11 +861,10 @@ internal static class SettingsLoadRegressionTests
                     int previewInset = (int)Math.Round(10 * preview.DeviceDpi / 96f);
                     Require(preview.ClientSize.Width >= previewCaptionWidth + 2 * previewInset,
                         "The full sound preview caption should fit inside the button.");
-                    Require(!sound.Checked && preview.Enabled && wave.Visible && wave.Text == wavePath &&
-                        choice.SelectedIndex == custom, "A configured WAV should load and can be previewed even when notifications are off.");
-                    preview.PerformClick();
-                    Require(controls.OfType<Label>().Any(label => label.Visible && label.Text == "Не удалось воспроизвести WAV-файл."),
-                        "Previewing a missing WAV should report the failure without changing the saved choice.");
+                    Require(!sound.Checked && !preview.Enabled && wave.Visible && wave.Text == wavePath &&
+                        choice.SelectedIndex == custom, "A configured WAV should load and missing files must disable playback even when notifications are off.");
+                    var stop = controls.OfType<Button>().Single(button => button.AccessibleName == "Остановить");
+                    Require(!stop.Enabled && stop.Size == preview.Size, "Idle transport state and matching sizes");
                     choice.SelectedIndex = 1;
                     Require(!wave.Visible && !browse.Visible, "A Windows event should hide the file selector.");
                     choice.SelectedIndex = custom;
@@ -935,7 +933,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения папок");
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Исключения");
             Control[] controls = FindControls(tabs.SelectedTab).ToArray();
             var folders = controls.OfType<ListBox>().Single(list => list.AccessibleName == "Исключённые папки");
             var add = controls.OfType<Button>().Single(button => button.Text == "Добавить папку…");
@@ -998,7 +996,7 @@ internal static class SettingsLoadRegressionTests
         {
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оформление");
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Отображение писем");
             Control[] controls = FindControls(tabs.SelectedTab).ToArray();
             Button[] buttons = controls.OfType<Button>().ToArray();
             Label[] captions = controls.OfType<Label>().ToArray();
@@ -1196,9 +1194,9 @@ internal static class SettingsLoadRegressionTests
             dialog.Icon = icon;
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
-            var appearance = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Оформление");
+            var appearance = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == "Отображение писем");
             FindPreviewSelector(FindControls(appearance), 0).Checked = true;
-            CaptureSettingsTab(dialog, tabs, directory, "Общее", "Settings-Display.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Общие", "Settings-Display.png");
             CaptureSettingsTab(dialog, tabs, directory, "Письма", "Settings-Mail.png");
             TabPage mail = tabs.SelectedTab;
             int width = dialog.Width;
@@ -1210,13 +1208,14 @@ internal static class SettingsLoadRegressionTests
             CaptureSettingsWindow(dialog, Path.Combine(directory, "Settings-Mail-Narrow.png"));
             dialog.Width = width;
             mail.AutoScrollPosition = Point.Empty;
+            tabs.SelectedIndex = 4;
             var soundChoice = FindControls(tabs.SelectedTab).OfType<ComboBox>()
                 .Single(box => box.AccessibleName == "Сигнал нового письма");
             soundChoice.SelectedIndex = soundChoice.Items.Count - 1;
-            CaptureSettingsTab(dialog, tabs, directory, "Письма", "Settings-Mail-Custom.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Исключения папок", "Settings-Folder-Exclusions.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Исключения адресов", "Settings-Address-Exclusions.png");
-            CaptureSettingsTab(dialog, tabs, directory, "Оформление", "Settings-Font-And-Color.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Оповещения", "Settings-Mail-Custom.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Исключения", "Settings-Folder-Exclusions.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Исключения", "Settings-Address-Exclusions.png");
+            CaptureSettingsTab(dialog, tabs, directory, "Отображение писем", "Settings-Font-And-Color.png");
             CaptureSettingsTab(dialog, tabs, directory, "Outlook", "Settings-Outlook.png");
         }
     }

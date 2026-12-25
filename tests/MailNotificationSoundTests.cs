@@ -39,6 +39,10 @@ internal static class MailNotificationSoundTests
                 "The fallback should keep the selected sound and WAV path.");
 
             played.Clear();
+            options.UrgentChoice = "SystemAsterisk";
+            MailNotificationSound.PlayForNewMail(true, true, options, play, true);
+            Require(played.SequenceEqual(new[] { "SystemAsterisk" }), "Exactly one high-priority notification");
+            played.Clear();
             // The fake player only needs a file at the selected path.
             File.WriteAllBytes(wavePath, new byte[0]);
             MailNotificationSound.PlayForNewMail(true, true, options, play);

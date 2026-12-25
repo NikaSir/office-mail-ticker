@@ -93,17 +93,23 @@ namespace OutlookMailTicker
         };
         private readonly NikaSSettingsButton browseMailSound = new NikaSSettingsButton
         {
-            Text = "Выбрать файл…", AccessibleName = "Выбрать WAV-файл",
+            Text = "Обзор…", AccessibleName = "Выбрать WAV-файл",
             AutoSize = true, Anchor = AnchorStyles.Left, MinimumSize = new Size(0, 34),
             Padding = new Padding(10, 0, 10, 0), Kind = NikaSSettingsButtonKind.Neutral
         };
-        private readonly NikaSSettingsButton previewMailSound = new NikaSSettingsButton
+        private readonly NikaSSettingsButton previewMailSound = AudioButton("▶", "Воспроизвести");
+        private readonly NikaSSettingsButton stopSound = AudioButton("■", "Остановить");
+        private readonly OfficeSoundPreview preview = new OfficeSoundPreview();
+        private readonly NikaSSettingsChoice soundEvent = Choice();
+        private readonly TabPage soundTab;
+        private readonly string[] signals = new string[2], paths = new string[2];
+        private int currentEvent;
+        private static NikaSSettingsButton AudioButton(string glyph, string title)
         {
-            Text = "Прослушать", AccessibleName = "Прослушать звук нового письма",
-            AutoSize = true, Anchor = AnchorStyles.Left, MinimumSize = new Size(0, 34),
-            Padding = new Padding(10, 0, 10, 0),
-            Kind = NikaSSettingsButtonKind.Neutral
-        };
+            return new NikaSSettingsButton { Text = glyph, AccessibleName = title, Enabled = false,
+                Size = new Size(44, 36), MinimumSize = new Size(44, 36), Anchor = AnchorStyles.Left,
+                Kind = NikaSSettingsButtonKind.Neutral };
+        }
         private readonly Label mailSoundStatus = new Label
         {
             AutoSize = true, Visible = false, Margin = new Padding(8, 1, 3, 6)
@@ -217,7 +223,7 @@ namespace OutlookMailTicker
             tabFont = new Font(interfaceFont.FontFamily, 11f, FontStyle.Bold, GraphicsUnit.Point);
             Text = demo ? "Настройки почтовой ленты — демо" : "Настройки почтовой ленты";
             ClientSize = draft.Theme == TickerTheme.NikaS ? new Size(870, 642) : new Size(690, 545);
-            MinimumSize = new Size(470, 370);
+            MinimumSize = new Size(710, 480);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterScreen;
@@ -228,11 +234,19 @@ namespace OutlookMailTicker
             displayTab = BuildDisplayTab();
             mailTab = BuildMailTab();
             foldersTab = BuildFoldersTab();
-            addressesTab = BuildAddressesTab();
+            addressesTab = foldersTab;
+            var split = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            split.Controls.Add(foldersTab.Controls[0], 0, 0);
+            using (var section = BuildAddressesTab()) split.Controls.Add(section.Controls[0], 1, 0);
+            foldersTab.Controls.Add(split);
+            foldersTab.Text = "Исключения";
+            soundTab = BuildSounds();
             cardAppearanceTab = BuildCardAppearanceTab();
             outlookTab = BuildOutlookTab(demo);
             if(managedByLauncher){launchOutlook.Enabled=keepOutlookRunning.Enabled=closeOutlookOnExit.Enabled=false;launchOutlook.Text+=" (Launcher)";}
-            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, addressesTab, cardAppearanceTab, outlookTab });
+            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, cardAppearanceTab, soundTab, outlookTab });
             tabs.Font = tabFont;
             tabs.Multiline = true;
             tabs.Padding = new Point(9, 7);
@@ -240,6 +254,7 @@ namespace OutlookMailTicker
             tabs.DrawItem += DrawTab;
             tabs.SelectedIndexChanged += delegate
             {
+                preview.Stop();
                 tabs.Invalidate();
                 StyleApplyButton();
             };
@@ -300,7 +315,12 @@ namespace OutlookMailTicker
             resetButton.Anchor = AnchorStyles.Left;
             commit.Controls.Add(cancel);
             commit.Controls.Add(apply);
-            bar.Controls.Add(resetButton, 0, 0);
+            displayVersion.Dock = DockStyle.None;
+            displayVersion.Anchor = AnchorStyles.Left;
+            var left = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
+            left.Controls.Add(displayVersion);
+            left.Controls.Add(resetButton);
+            bar.Controls.Add(left, 0, 0);
             bar.Controls.Add(commit, 1, 0);
             bar.Paint += (sender, args) =>
             {
@@ -342,7 +362,7 @@ namespace OutlookMailTicker
             }
             ApplyExceptionListTheme(palette);
             foreach (NikaSSettingsChoice choice in new[]
-                { theme, colorMode, visibility, view, doubleClick, messageWindow, placement, importance, mailSoundChoice })
+                { theme, colorMode, visibility, view, doubleClick, messageWindow, placement, importance, soundEvent, mailSoundChoice })
             {
                 choice.Dark = settingsDark;
                 choice.Styled = palette;
@@ -370,6 +390,7 @@ namespace OutlookMailTicker
             saveAddress.Kind = NikaSSettingsButtonKind.Neutral;
             ApplyButtonTheme(saveAddress);
             ApplyButtonTheme(previewMailSound);
+            ApplyButtonTheme(stopSound);
             ApplyButtonTheme(browseMailSound);
             ApplyButtonTheme(moveColumnUp);
             ApplyButtonTheme(moveColumnDown);
@@ -444,7 +465,7 @@ namespace OutlookMailTicker
 
         private void StyleApplyButton()
         {
-            apply.Text = draft.Theme == TickerTheme.NikaS ? "Сохранить" : "ОК";
+            apply.Text = "Сохранить";
             apply.Kind = NikaSSettingsButtonKind.Primary;
             ApplyButtonTheme(apply);
         }
@@ -503,13 +524,13 @@ namespace OutlookMailTicker
 
             var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
             scroll.Controls.Add(table);
-            var page = new TabPage("Общее") { Font = Font };
+            var page = new TabPage("Общие") { Font = Font };
             var versionFont = new Font(Font.FontFamily, 9f, FontStyle.Regular, GraphicsUnit.Point);
             displayVersion.Font = versionFont;
             displayVersion.Disposed += delegate { versionFont.Dispose(); };
             displayVersion.Text = "Версия " + System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(TickerSettingsDialog).Assembly.Location).ProductVersion;
             page.Controls.Add(scroll);
-            page.Controls.Add(displayVersion);
+
             return page;
         }
 
@@ -528,29 +549,7 @@ namespace OutlookMailTicker
             minimumAge.Width = maximumAge.Width = 96;
             AddRow(table, "От", WithUnit(minimumAge, "мин"));
             AddRow(table, "До", WithUnit(maximumAge, "мин", unlimitedAge));
-            AddWideRow(table, AppearanceHeading("Уведомления"));
-            var notificationOptions = new FlowLayoutPanel
-            {
-                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false
-            };
-            notificationOptions.Controls.Add(newMailSound);
-            notificationOptions.Controls.Add(meetingInvitations);
-            AddWideRow(table, notificationOptions);
-            mailSoundChoice.AccessibleName = "Сигнал нового письма";
-            foreach (var choice in MailNotificationSound.Choices)
-                mailSoundChoice.Items.Add(choice);
-            AddRow(table, "Сигнал", SoundInputWithAction(mailSoundChoice, previewMailSound));
-            AddRow(table, "Файл WAV", SoundInputWithAction(mailSoundFile, browseMailSound));
-            mailSoundFileCaption = (Label)table.GetControlFromPosition(0, table.RowCount - 1);
-            AddWideRow(table, mailSoundStatus);
-            mailSoundChoice.SelectedIndexChanged += delegate
-            {
-                tips.SetToolTip(mailSoundChoice, mailSoundChoice.GetItemText(mailSoundChoice.SelectedItem));
-                RefreshMailSoundControls();
-            };
-            browseMailSound.Click += BrowseMailSound;
-            previewMailSound.Click += PreviewMailSound;
+            AddWideRow(table, meetingInvitations);
             var ordering = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
@@ -671,6 +670,59 @@ namespace OutlookMailTicker
             list.SelectedIndex = target;
         }
 
+        private TabPage BuildSounds()
+        {
+            var table = MakeTable();
+            table.Padding = new Padding(18, 12, 18, 12);
+            var tips = new ToolTip();
+            table.Disposed += delegate { tips.Dispose(); };
+            AddWideRow(table, AppearanceHeading("Уведомления"));
+            AddWideRow(table, newMailSound);
+            soundEvent.Items.AddRange(new object[] { "Новое письмо", "Высокая важность" });
+            soundEvent.SelectedIndex = 0;
+            soundEvent.SelectedIndexChanged += delegate { CaptureSound(); ShowEvent(soundEvent.SelectedIndex); };
+            AddRow(table, "Событие", soundEvent);
+            mailSoundChoice.AccessibleName = "Сигнал нового письма";
+            var row = SoundInputWithAction(mailSoundChoice, previewMailSound);
+            row.ColumnCount++;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.Controls.Add(stopSound, 2, 0);
+            AddRow(table, "Сигнал", row);
+            AddRow(table, "Файл WAV", SoundInputWithAction(mailSoundFile, browseMailSound));
+            mailSoundFileCaption = (Label)table.GetControlFromPosition(0, table.RowCount - 1);
+            AddWideRow(table, mailSoundStatus);
+            mailSoundChoice.SelectedIndexChanged += delegate { RefreshMailSoundControls(); };
+            mailSoundFile.TextChanged += delegate { RefreshMailSoundControls(); };
+            browseMailSound.Click += BrowseMailSound;
+            previewMailSound.Click += PreviewMailSound;
+            stopSound.Click += delegate { preview.Stop(); };
+            preview.Changed += delegate { stopSound.Enabled = preview.Active; };
+            FormClosing += delegate { preview.Stop(); };
+            tips.SetToolTip(previewMailSound, previewMailSound.AccessibleName);
+            tips.SetToolTip(stopSound, stopSound.AccessibleName);
+            return MakePage("Оповещения", table);
+        }
+
+        private void CaptureSound()
+        {
+            signals[currentEvent] = SelectedMailSound;
+            paths[currentEvent] = mailSoundFile.Text;
+        }
+
+        private void ShowEvent(int index)
+        {
+            preview.Stop();
+            currentEvent = index;
+            mailSoundChoice.Items.Clear();
+            if (index == 1) mailSoundChoice.Items.Add(new MailNotificationSound.Choice("", "Как для нового письма"));
+            foreach (var choice in MailNotificationSound.Choices) mailSoundChoice.Items.Add(choice);
+            mailSoundFile.Text = paths[index];
+            for (int i = 0; i < mailSoundChoice.Items.Count; i++)
+                if (((MailNotificationSound.Choice)mailSoundChoice.Items[i]).Value == signals[index])
+                    mailSoundChoice.SelectedIndex = i;
+            RefreshMailSoundControls();
+        }
+
         private static TableLayoutPanel SoundInputWithAction(Control input, Button button)
         {
             var row = new TableLayoutPanel
@@ -687,7 +739,7 @@ namespace OutlookMailTicker
 
         private string SelectedMailSound
         {
-            get { return MailNotificationSound.Choices[Math.Max(0, mailSoundChoice.SelectedIndex)].Value; }
+            get { return mailSoundChoice.SelectedIndex < 0 ? "" : ((MailNotificationSound.Choice)mailSoundChoice.SelectedItem).Value; }
         }
 
         private bool UsesCustomMailSound { get { return SelectedMailSound == MailNotificationSound.CustomWave; } }
@@ -696,8 +748,20 @@ namespace OutlookMailTicker
         {
             mailSoundFileCaption.Visible = UsesCustomMailSound;
             mailSoundFile.Parent.Visible = UsesCustomMailSound;
-            previewMailSound.Enabled = !UsesCustomMailSound || mailSoundFile.TextLength > 0;
+            preview.Stop();
+            previewMailSound.Enabled = PreviewPath() != null;
             mailSoundStatus.Visible = false;
+        }
+
+        private string PreviewPath()
+        {
+            string signal = SelectedMailSound;
+            string file = mailSoundFile.Text;
+            if (signal == "") { signal = signals[0]; file = paths[0]; }
+            if (string.IsNullOrEmpty(signal) || signal == "Silent") return null;
+            if (signal != MailNotificationSound.CustomWave)
+                file = OfficeSoundPreview.Preset(signal) ?? OfficeSoundPreview.WindowsWave(signal);
+            return MailNotificationSound.IsLocalWavePath(file) && System.IO.File.Exists(file) ? file : null;
         }
 
         private void BrowseMailSound(object sender, EventArgs args)
@@ -723,7 +787,7 @@ namespace OutlookMailTicker
         private void PreviewMailSound(object sender, EventArgs args)
         {
             mailSoundStatus.Visible = false;
-            if (!MailNotificationSound.Play(SelectedMailSound, mailSoundFile.Text))
+            if (!preview.Play(PreviewPath()))
                 ShowMailSoundStatus(UsesCustomMailSound
                     ? "Не удалось воспроизвести WAV-файл."
                     : "Сигнал отключён или недоступен в Windows.");
@@ -1134,7 +1198,7 @@ namespace OutlookMailTicker
             content.Padding = new Padding(16, 10, 16, 4);
             AddWideRow(content, table);
             AddWideRow(content, colors);
-            TabPage page = MakePage("Оформление", content);
+            TabPage page = MakePage("Отображение писем", content);
             page.SizeChanged += delegate { ArrangeColorPanels(page, content, colors, palette, preview); };
             return page;
         }
@@ -1460,6 +1524,7 @@ namespace OutlookMailTicker
         {
             LoadDisplay(draft, backgroundTransparency);
             LoadMail(draft);
+            LoadSounds(draft);
             LoadExcludedFolders(draft);
             LoadExcludedAddresses(draft);
             RefreshCardAppearance();
@@ -1481,6 +1546,16 @@ namespace OutlookMailTicker
             placement.SelectedIndex = (int)PlacementAction.Current;
         }
 
+        private void LoadSounds(TickerOptions values)
+        {
+            newMailSound.Checked = values.PlayNewMailSound;
+            signals[0] = values.NewMailSoundChoice;
+            signals[1] = values.UrgentChoice;
+            paths[0] = values.NewMailSoundPath;
+            paths[1] = values.UrgentPath;
+            ShowEvent(soundEvent.SelectedIndex);
+        }
+
         private void LoadMail(TickerOptions values)
         {
             importance.SelectedIndex = (int)values.Importance;
@@ -1488,16 +1563,6 @@ namespace OutlookMailTicker
             minimumAge.Value = values.MinAgeMinutes;
             unlimitedAge.Checked = values.MaxAgeMinutes == 0;
             maximumAge.Value = unlimitedAge.Checked ? Math.Max(1, values.MinAgeMinutes) : values.MaxAgeMinutes;
-            newMailSound.Checked = values.PlayNewMailSound;
-            mailSoundFile.Text = values.NewMailSoundPath;
-            string soundChoice = MailNotificationSound.NormalizeChoice(values.NewMailSoundChoice);
-            for (int index = 0; index < MailNotificationSound.Choices.Count; index++)
-                if (MailNotificationSound.Choices[index].Value == soundChoice)
-                {
-                    mailSoundChoice.SelectedIndex = index;
-                    break;
-                }
-            RefreshMailSoundControls();
             unreadColumns.Items.Clear();
             foreach (int index in values.UnreadColumnOrder)
                 unreadColumns.Items.Add(TickerOptions.UnreadColumnLabels[index]);
@@ -1542,9 +1607,11 @@ namespace OutlookMailTicker
             else if (active == mailTab)
                 LoadMail(defaults);
             else if (active == foldersTab)
+            {
                 LoadExcludedFolders(defaults);
-            else if (active == addressesTab)
                 LoadExcludedAddresses(defaults);
+            }
+            else if (active == soundTab) LoadSounds(defaults);
             else if (active == cardAppearanceTab)
             {
                 draft.ResetCardAppearance();
@@ -1577,9 +1644,12 @@ namespace OutlookMailTicker
                 maximumAge.Focus();
                 return;
             }
-            if (newMailSound.Checked && UsesCustomMailSound && mailSoundFile.TextLength == 0)
+            CaptureSound();
+            for (int i = 0; i < 2; i++)
             {
-                tabs.SelectedTab = mailTab;
+                if (!newMailSound.Checked || signals[i] != MailNotificationSound.CustomWave || paths[i].Length != 0) continue;
+                tabs.SelectedTab = soundTab;
+                soundEvent.SelectedIndex = i;
                 ShowMailSoundStatus("Выберите WAV-файл для звука нового письма.");
                 browseMailSound.Focus();
                 return;
@@ -1597,8 +1667,10 @@ namespace OutlookMailTicker
             draft.MinAgeMinutes = (int)minimumAge.Value;
             draft.MaxAgeMinutes = unlimitedAge.Checked ? 0 : (int)maximumAge.Value;
             draft.PlayNewMailSound = newMailSound.Checked;
-            draft.NewMailSoundChoice = SelectedMailSound;
-            draft.NewMailSoundPath = mailSoundFile.Text;
+            draft.NewMailSoundChoice = signals[0];
+            draft.NewMailSoundPath = paths[0];
+            draft.UrgentChoice = signals[1];
+            draft.UrgentPath = paths[1];
             var columnOrder = new int[unreadColumns.Items.Count];
             for (int index = 0; index < columnOrder.Length; index++)
                 columnOrder[index] = Array.IndexOf(TickerOptions.UnreadColumnLabels, (string)unreadColumns.Items[index]);
@@ -1844,6 +1916,7 @@ namespace OutlookMailTicker
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing) preview.Dispose();
             base.Dispose(disposing);
             if (disposing)
             {

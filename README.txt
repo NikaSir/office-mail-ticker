@@ -1,4 +1,4 @@
-﻿Office Mail Ticker — бегущая строка Outlook 0.4.56
+﻿Office Mail Ticker — бегущая строка Outlook 0.4.57
 ===========================
 
 Утилита для классического Outlook и Windows 10 или 11 x64.

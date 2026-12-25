@@ -260,7 +260,7 @@ namespace OutlookMailTicker
             foldersTab.Text = "Исключения";
             soundTab = BuildSounds();
             cardAppearanceTab = BuildCardAppearanceTab();
-            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, cardAppearanceTab, soundTab });
+            tabs.TabPages.AddRange(new[] { displayTab, mailTab, foldersTab, cardAppearanceTab });
             if (!managedByLauncher)
             {
                 outlookTab = BuildOutlookTab();
@@ -270,6 +270,7 @@ namespace OutlookMailTicker
             {
                 Disposed += delegate { launchOutlook.Dispose(); keepOutlookRunning.Dispose(); closeOutlookOnExit.Dispose(); };
             }
+            tabs.TabPages.Add(soundTab);
             tabs.Font = tabFont;
             tabs.Multiline = true;
             tabs.Padding = new Point(9, 7);
@@ -701,6 +702,19 @@ namespace OutlookMailTicker
             table.Padding = new Padding(18, 12, 18, 12);
             var tips = new ToolTip();
             table.Disposed += delegate { tips.Dispose(); };
+            table.ColumnStyles[0].SizeType = SizeType.Absolute;
+            table.ColumnStyles[0].Width = 128;
+            soundEvent.AccessibleName = "Событие";
+            soundEvent.Margin = new Padding(0, 4, 0, 4);
+            soundEvent.MaximumSize = mailSoundChoice.MaximumSize = Size.Empty;
+            mailSoundChoice.Dock = DockStyle.None;
+            mailSoundChoice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            mailSoundChoice.Margin = mailSoundFile.Margin = Padding.Empty;
+            foreach (var button in new[] { previewMailSound, stopSound, browseMailSound })
+                button.Margin = new Padding(6, 0, 0, 0);
+            browseMailSound.AutoSize = false;
+            browseMailSound.Size = browseMailSound.MinimumSize = new Size(94, 36);
+            browseMailSound.Padding = Padding.Empty;
             AddWideRow(table, AppearanceHeading("Уведомления"));
             AddWideRow(table, newMailSound);
             soundEvent.Items.AddRange(new object[] { "Новое письмо", "Высокая важность" });
@@ -753,7 +767,7 @@ namespace OutlookMailTicker
             var row = new TableLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill,
-                MaximumSize = new Size(430, 0), ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+                ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 4, 0, 4)
             };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -1648,6 +1662,11 @@ namespace OutlookMailTicker
             if (confirmation != DialogResult.OK)
                 return;
 
+            ResetConfirmed();
+        }
+
+        internal void ResetConfirmed()
+        {
             var previous = draft;
             draft = new TickerOptions();
             if (outlookTab == null)

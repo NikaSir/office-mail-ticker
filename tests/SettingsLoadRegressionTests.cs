@@ -838,7 +838,7 @@ internal static class SettingsLoadRegressionTests
                     tabs.SelectedTab = mail;
                     Control[] controls = FindControls(mail).ToArray();
                     Require(tabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(new[] {
-                        "Общие", "Письма", "Исключения", "Отображение писем", "Оповещения", "Outlook" }), "UI v1.2 sections");
+                        "Общие", "Письма", "Исключения", "Отображение писем", "Outlook", "Оповещения" }), "UI v1.2 sections");
                     var heading = controls.OfType<Label>().Single(label => label.Text == "Уведомления");
                     var sound = controls.OfType<CheckBox>().Single(box => box.Text == "Звук при новом письме");
                     var choice = controls.OfType<ComboBox>().Single(box => box.AccessibleName == "Сигнал нового письма");
@@ -974,9 +974,10 @@ internal static class SettingsLoadRegressionTests
                 "Standalone Outlook settings must not install Office extensions.");
         }
         foreach (var theme in new[] { TickerTheme.NikaS, TickerTheme.Classic })
+        foreach (bool reset in new[] { false, true })
         using (var font = new Font("Segoe UI", 11f))
         using (var dialog = new TickerSettingsDialog(new TickerOptions { Theme = theme,
-            LaunchOutlook = true, KeepOutlookRunning = true, CloseOutlookOnExit = true }, 20, false, null, font, true))
+            LaunchOutlook = false, KeepOutlookRunning = false, CloseOutlookOnExit = true }, 20, false, null, font, true))
         {
             dialog.Show();
             var tabs = dialog.Controls.OfType<TabControl>().Single();
@@ -984,9 +985,29 @@ internal static class SettingsLoadRegressionTests
                 new[] { "Общие", "Письма", "Исключения", "Отображение писем", "Оповещения" }) &&
                 !FindControls(dialog).OfType<Button>().Any(b => b.Text.Contains("1С") || b.Text == "Outlook"),
                 "Launcher owns Outlook settings in both styles.");
+            FindControls(dialog).OfType<CheckBox>().Single(b => b.Text == "Поверх окон").Checked = false;
+            if (reset) dialog.ResetConfirmed();
             dialog.AcceptButton.PerformClick();
-            Require(dialog.Result != null && dialog.Result.LaunchOutlook && dialog.Result.KeepOutlookRunning &&
-                dialog.Result.CloseOutlookOnExit, "Saving managed settings must preserve standalone options.");
+            Require(dialog.Result != null && dialog.Result.AlwaysOnTop == reset, "Visible setting saved or reset");
+            string scratch = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllLines(scratch, dialog.Result.Serialize());
+                TickerOptions loaded;
+                Exception error;
+                Require(TickerOptions.TryLoadFromPath(scratch, out loaded, out error), "Reload isolated profile");
+                using (var standalone = new TickerSettingsDialog(loaded, 20, false, null, font))
+                {
+                    standalone.Show();
+                    var pages = standalone.Controls.OfType<TabControl>().Single();
+                    pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(p => p.Text == "Outlook");
+                    var boxes = FindControls(pages.SelectedTab).OfType<CheckBox>().ToArray();
+                    Require(boxes.Length == 3 && boxes.Count(b => b.Checked) == 1 &&
+                        boxes.Single(b => b.Checked).Text.StartsWith("Запрашивать закрытие Outlook"),
+                        "Managed save and reset must retain all three standalone choices");
+                }
+            }
+            finally { File.Delete(scratch); }
         }
     }
 
@@ -1221,7 +1242,7 @@ internal static class SettingsLoadRegressionTests
             CaptureSettingsWindow(dialog, Path.Combine(directory, "Settings-Mail-Narrow.png"));
             dialog.Width = width;
             mail.AutoScrollPosition = Point.Empty;
-            tabs.SelectedIndex = 4;
+            tabs.SelectedIndex = tabs.TabCount - 1;
             var soundChoice = FindControls(tabs.SelectedTab).OfType<ComboBox>()
                 .Single(box => box.AccessibleName == "Сигнал нового письма");
             soundChoice.SelectedIndex = soundChoice.Items.Count - 1;

@@ -41,7 +41,7 @@ if not exist "%compiler%" goto no_compiler
  %runtimeReference% /reference:"%framework%System.dll" /reference:"%framework%System.Core.dll" ^
  /reference:"%framework%System.Drawing.dll" /reference:"%framework%System.Windows.Forms.dll" ^
  /reference:"%framework%Microsoft.CSharp.dll" /reference:"%framework%System.IO.Compression.dll" /reference:"%framework%System.Xml.dll" ^
- "%src%\ExperimentalConversation.cs" "%src%\Ticker.cs" "%src%\TickerWindow.cs" "%src%\TickerLayout.cs" "%src%\DialogPlacement.cs" ^
+ "%src%\ExperimentalConversation.cs" "%src%\Ticker.cs" "%src%\LauncherLease.cs" "%src%\TickerWindow.cs" "%src%\TickerLayout.cs" "%src%\DialogPlacement.cs" ^
  "%src%\LayeredSurface.cs" "%src%\MailMarquee.cs" "%src%\OutlookReader.cs" ^
  "%src%\SettingsFile.cs" "%src%\ConversationFields.cs" "%src%\ConversationMeeting.cs" "%src%\TickerOptions.cs" "%src%\MailNotificationSound.cs" "%src%\TickerSettingsDialog.cs" "%src%\NikaSWindow.cs" ^
  "%src%\NikaSSettingsControls.cs" "%src%\NikaSSettingsTabs.cs" "%src%\UnreadWindow.cs" "%src%\ConversationWindow.cs" ^

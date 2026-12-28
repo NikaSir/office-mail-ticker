@@ -8,7 +8,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: AssemblyVersion("0.4.56.0")]
+[assembly: AssemblyVersion("0.4.57.10")]
 [assembly: AssemblyInformationalVersion(OutlookMailTicker.TickerApplicationInfo.Version)]
 [assembly: AssemblyTitle("Office Mail Ticker")]
 [assembly: AssemblyProduct("Office Mail Ticker")]
@@ -19,7 +19,7 @@ namespace OutlookMailTicker
 {
     internal static class TickerApplicationInfo
     {
-        internal const string Version = "0.4.56";
+        internal const string Version = "0.4.57";
     }
 
     internal static class Program
@@ -27,8 +27,7 @@ namespace OutlookMailTicker
         [STAThread]
         private static void Main(string[] args)
         {
-            string lifecycleToken = Environment.GetEnvironmentVariable("OFFICE_TOOLS_LIFECYCLE_TOKEN");
-            Environment.SetEnvironmentVariable("OFFICE_TOOLS_LIFECYCLE_TOKEN", null);
+
             if (args.Length > 0 && string.Equals(args[0], "--conversation-extension", StringComparison.OrdinalIgnoreCase))
             {
                 Environment.ExitCode = OutlookAddinInstaller.Manage(args, Application.ExecutablePath);
@@ -60,37 +59,46 @@ namespace OutlookMailTicker
             bool demo = args.Length == 1 && string.Equals(args[0], "--demo", StringComparison.OrdinalIgnoreCase);
             bool conversationRequest = args.Length > 0 &&
                 string.Equals(args[0], OutlookConversationCommand.Switch, StringComparison.OrdinalIgnoreCase);
+            if (args.Length != 0 && !demo && !conversationRequest) { Environment.ExitCode = 2; return; }
             if (conversationRequest && !ExperimentalConversation.IsEnabled)
                 return;
-            MailPreview selected = conversationRequest ? OutlookConversationCommand.Parse(args) : null;
-            if (conversationRequest && selected == null)
+            using (var lease = LauncherLease.Read())
             {
-                MessageBox.Show("Выбранное письмо Outlook не удалось определить.", "Почта Outlook",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            bool first;
-            string instanceName = demo ? "Local\\OutlookMailTicker.Demo" : "Local\\OutlookMailTicker";
-            using (var instance = new Mutex(true, instanceName, out first))
-            {
-                if (!first)
+                if (lease == null)
                 {
-                    if (selected != null && OutlookConversationCommand.Send(selected))
-                        return;
-                    Guid requestedToken;
-                    if (!demo && Guid.TryParseExact(lifecycleToken, "N", out requestedToken)) return;
-                    MessageBox.Show("Строка уже запущена. Найдите её значок в области уведомлений Windows.",
-                        "Почта Outlook", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Console.Error.WriteLine("Запустите Office Mail Ticker через Office Launcher.");
+                    Environment.ExitCode = LauncherLease.RequiredExitCode;
                     return;
                 }
-
-                using (var ticker = new TickerContext(demo, !demo && (TickerContext.HasLauncherChannel(lifecycleToken) || TickerContext.HasOutlookOwner())))
-                using (var command = demo || !ExperimentalConversation.IsEnabled ? null : new OutlookConversationCommand(ticker.OpenConversationFromOutlook))
+                MailPreview selected = conversationRequest ? OutlookConversationCommand.Parse(args) : null;
+                if (conversationRequest && selected == null)
                 {
-                    if (selected != null)
-                        ticker.OpenConversationFromOutlook(selected);
-                    if (!demo && !conversationRequest) ticker.EnableLauncherLifecycle(lifecycleToken);
-                    Application.Run(ticker);
+                    MessageBox.Show("Выбранное письмо Outlook не удалось определить.", "Почта Outlook",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                bool first;
+                string instanceName = demo ? "Local\\OutlookMailTicker.Demo" : "Local\\OutlookMailTicker";
+                using (var instance = new Mutex(true, instanceName, out first))
+                {
+                    if (!first)
+                    {
+                        if (selected != null && OutlookConversationCommand.Send(selected))
+                            return;
+                        if (!demo) return;
+                        MessageBox.Show("Строка уже запущена. Найдите её значок в области уведомлений Windows.",
+                            "Почта Outlook", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+
+                    using (var ticker = new TickerContext(demo))
+                    using (var command = demo || !ExperimentalConversation.IsEnabled ? null : new OutlookConversationCommand(ticker.OpenConversationFromOutlook))
+                    {
+                        ticker.EnableLauncherLifecycle(lease);
+                        if (selected != null)
+                            ticker.OpenConversationFromOutlook(selected);
+                        Application.Run(ticker);
+                    }
                 }
             }
         }
@@ -116,8 +124,8 @@ namespace OutlookMailTicker
         private readonly Timer outlookWatch;
         private readonly Timer exitDeadline;
         private Timer launcherTimer;
-        private EventWaitHandle launcherReady, launcherStop;
-        private readonly bool managedByLauncher;
+
+        private readonly bool managedByLauncher = true;
         private readonly Icon icon;
         private readonly Icon trayFallback;
         private readonly Font interfaceFont;
@@ -173,10 +181,9 @@ namespace OutlookMailTicker
         private bool HasMessages { get { return messages != null && messages.Length > 0; } }
         private bool Working { get { return outlookOperationStarted.HasValue; } }
 
-        internal TickerContext(bool demo, bool managedByLauncher = false)
+        internal TickerContext(bool demo)
         {
             this.demo = demo;
-            this.managedByLauncher = managedByLauncher;
             if (demo)
                 sampleMessages = CreateSampleMessages();
             else
@@ -207,19 +214,23 @@ namespace OutlookMailTicker
             if (!demo)
             {
                 menu.Items.Add(open);
-                menu.Items.Add("Обновить сейчас", null, delegate
+            }
+            menu.Items.Add(toggle);
+            menu.Items.Add(new ToolStripSeparator());
+            if (!demo)
+            {
+                menu.Items.Add("Обновить", null, delegate
                 {
                     if (EnsureSettingsLoaded())
                         RequestRefresh();
                 });
             }
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(toggle);
             menu.Items.Add("Настройки…", null, delegate { Configure(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Выход", null, delegate { RequestExit(); });
             foreach (ToolStripMenuItem item in menu.Items.OfType<ToolStripMenuItem>())
                 item.Font = interfaceFont;
+            menu.Items[demo ? 1 : 0].Font = new Font(interfaceFont, FontStyle.Bold);
             ApplyWindowColors();
             window.ContextMenuStrip = menu;
             window.SystemAppearanceChanged += OnSystemAppearanceChanged;
@@ -431,7 +442,7 @@ namespace OutlookMailTicker
             if (conversationWindow != null)
             {
                 conversationWindow.ApplyTheme(options.Theme, options.UseDarkColors);
-                conversationWindow.SetFieldOrder(options.ConversationFieldOrder);
+                conversationWindow.SetFieldOrder(ReadTreeOrder());
             }
         }
 
@@ -573,8 +584,9 @@ namespace OutlookMailTicker
                 token.ThrowIfCancellationRequested();
                 DateTime filteredAt = DateTime.Now;
                 MailPreview[] visible = FilterSnapshot(snapshot, requested, filteredAt);
-                bool newMail = since.HasValue && OutlookReader.HasNewUnread(previous, visible, since.Value);
-                return new RefreshResult(snapshot, visible, result.Failure, filteredAt, newMail);
+                bool urgent = false;
+                bool newMail = since.HasValue && OutlookReader.HasNewUnread(previous, visible, since.Value, out urgent);
+                return new RefreshResult(snapshot, visible, result.Failure, filteredAt, newMail, urgent);
             }, delegate(RefreshResult result, Exception error)
             {
                 scanCancellation = null;
@@ -596,7 +608,7 @@ namespace OutlookMailTicker
                         if (!snapshotIncomplete && cachedSnapshot != null)
                             lastSuccessfulRead = result.FilteredAt;
                         SetMessages(result.VisibleMessages, result.Failure == null ? null :
-                            "Часть папок Outlook недоступна (" + ErrorCode(result.Failure) + ")", result.NewMail);
+                            "Часть папок Outlook недоступна (" + ErrorCode(result.Failure) + ")", result.NewMail, result.Urgent);
                     }
                 }
 
@@ -618,16 +630,16 @@ namespace OutlookMailTicker
             internal readonly MailPreview[] VisibleMessages;
             internal readonly Exception Failure;
             internal readonly DateTime FilteredAt;
-            internal readonly bool NewMail;
+            internal readonly bool NewMail, Urgent;
 
             internal RefreshResult(MailPreview[] snapshot, MailPreview[] visibleMessages, Exception failure,
-                DateTime filteredAt, bool newMail)
+                DateTime filteredAt, bool newMail, bool urgent)
             {
                 Snapshot = snapshot;
                 VisibleMessages = visibleMessages;
                 Failure = failure;
                 FilteredAt = filteredAt;
-                NewMail = newMail;
+                NewMail = newMail; Urgent = urgent;
             }
         }
 
@@ -656,7 +668,7 @@ namespace OutlookMailTicker
             SetMessages(FilterSnapshot(cachedSnapshot, options, ageFilteredAt), statusText);
         }
 
-        private void SetMessages(MailPreview[] result, string customStatus = null, bool newMail = false)
+        private void SetMessages(MailPreview[] result, string customStatus = null, bool newMail = false, bool urgent = false)
         {
             messages = result;
             snapshotStatus = customStatus;
@@ -665,7 +677,7 @@ namespace OutlookMailTicker
             UpdateMailStatus(true);
             UpdateVisibility();
             UpdateAnimation();
-            MailNotificationSound.PlayForNewMail(newMail, HasMessages, options);
+            MailNotificationSound.PlayForNewMail(newMail, HasMessages, options, null, urgent);
         }
 
         private void UpdateMailStatus(bool mailChanged)
@@ -933,20 +945,6 @@ namespace OutlookMailTicker
             NotifyError(detail, error);
         }
 
-        internal static bool HasLauncherChannel(string token)
-        {
-            Guid parsed;
-            if (!Guid.TryParseExact(token, "N", out parsed)) return false;
-            string prefix = @"Local\OfficeTools.Lifecycle.v1." + parsed.ToString("N");
-            try
-            {
-                using (EventWaitHandle.OpenExisting(prefix + ".Ready"))
-                using (EventWaitHandle.OpenExisting(prefix + ".Stop")) return true;
-            }
-            catch (WaitHandleCannotBeOpenedException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-        }
-
         internal static bool HasOutlookOwner()
         {
             try
@@ -958,37 +956,22 @@ namespace OutlookMailTicker
             catch (UnauthorizedAccessException) { return true; } // fail closed
         }
 
-        internal void EnableLauncherLifecycle(string token)
+        internal void EnableLauncherLifecycle(LauncherLease lease)
         {
-            Guid parsed;
-            if (demo || !Guid.TryParseExact(token, "N", out parsed)) return;
-            string prefix = @"Local\OfficeTools.Lifecycle.v1." + parsed.ToString("N");
-            try
+            launcherTimer = new Timer { Interval = 150 };
+            launcherTimer.Tick += delegate
             {
-                launcherReady = EventWaitHandle.OpenExisting(prefix + ".Ready");
-                launcherStop = EventWaitHandle.OpenExisting(prefix + ".Stop");
-                launcherTimer = new Timer { Interval = 150 };
-                launcherTimer.Tick += delegate
-                {
-                    if (!launcherStop.WaitOne(0)) return;
-                    launcherTimer.Stop();
-                    RequestExit(true); // Launcher may stop Ticker, never Outlook.
-                };
-                launcherTimer.Start();
-                launcherReady.Set();
-            }
-            catch (Exception ex)
-            {
-                if (!(ex is WaitHandleCannotBeOpenedException) && !(ex is UnauthorizedAccessException) && !(ex is System.IO.IOException)) throw;
-                DisposeLauncherLifecycle();
-            }
+                if (!lease.StopRequested) return;
+                launcherTimer.Stop();
+                RequestExit(true);
+            };
+            launcherTimer.Start();
+            lease.SignalReady();
         }
 
         private void DisposeLauncherLifecycle()
         {
             if (launcherTimer != null) { launcherTimer.Stop(); launcherTimer.Dispose(); launcherTimer = null; }
-            if (launcherReady != null) { launcherReady.Dispose(); launcherReady = null; }
-            if (launcherStop != null) { launcherStop.Dispose(); launcherStop = null; }
         }
 
         private void RequestExit() { RequestExit(false); }
@@ -1087,6 +1070,12 @@ namespace OutlookMailTicker
             unreadWindow.Activate();
         }
 
+        private ConversationField[] ReadTreeOrder()
+        {
+            return ConversationFields.ReadEffectiveOrder(demo ? null : ConversationFields.AddinPath,
+                options.ConversationFieldOrder);
+        }
+
         private void ShowConversation(MailPreview mail)
         {
             if (!ExperimentalConversation.IsEnabled || exiting || settingsError != null || mail == null)
@@ -1111,6 +1100,7 @@ namespace OutlookMailTicker
                 conversationWindow = viewer;
             }
 
+            conversationWindow.SetFieldOrder(ReadTreeOrder());
             conversationWindow.SetLoading(mail);
             if (!conversationWindow.Visible)
                 conversationWindow.Show();

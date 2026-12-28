@@ -69,24 +69,21 @@ internal static class ConversationWindowTests
                 sibling.Parent == root, "The tree should preserve the explicit reply hierarchy and its separate branch.");
             Require(tree.SelectedNode == expectedSelection && root.IsExpanded && expectedParent.IsExpanded &&
                 expectedSelection.IsVisible, "Opening the conversation from a selected mail should expand its ancestors and reveal it.");
-            Require(tree.ImageList.Images.Count == ConversationMeeting.ImageCount && root.ImageIndex == expectedSelection.ImageIndex &&
+            Require(tree.ImageList.Images.Count == ConversationMeeting.ImageCount + 2 && root.ImageIndex != expectedSelection.ImageIndex &&
                 root.ImageIndex != sibling.ImageIndex && sibling.ImageIndex != expectedParent.ImageIndex &&
                 expectedParent.ImageIndex != root.ImageIndex && expectedParent.SelectedImageIndex == expectedParent.ImageIndex,
                 "Incoming, outgoing and confirmed outgoing letters should display distinct icons on selection as well.");
-            Require(SampleGlyph(tree.ImageList, root.ImageIndex, 8.5, 12.5).A > 220 &&
-                SampleGlyph(tree.ImageList, sibling.ImageIndex, 8.5, 6.5).A < 128,
-                "A solid incoming arrowhead and an open outgoing arrowhead should distinguish the silhouettes.");
             if (!SystemInformation.HighContrast)
             {
-                CheckDirectionColors(tree.ImageList, root.ImageIndex, sibling.ImageIndex, expectedParent.ImageIndex);
+                CheckDirectionColors(tree.ImageList, root.ImageIndex, expectedSelection.ImageIndex, sibling.ImageIndex, expectedParent.ImageIndex);
                 window.ApplyTheme(TickerTheme.NikaS, true);
-                CheckDirectionColors(tree.ImageList, root.ImageIndex, sibling.ImageIndex, expectedParent.ImageIndex);
+                CheckDirectionColors(tree.ImageList, root.ImageIndex, expectedSelection.ImageIndex, sibling.ImageIndex, expectedParent.ImageIndex);
                 window.ApplyTheme(TickerTheme.NikaS, false);
             }
             Require(root.ToolTipText.StartsWith("Входящее письмо · ", StringComparison.Ordinal) &&
                 sibling.ToolTipText.StartsWith("Исходящее письмо · ", StringComparison.Ordinal) &&
                 !sibling.ToolTipText.Contains("Прочтение подтверждено") &&
-                expectedParent.ToolTipText.Contains("Прочтение подтверждено") && tree.AccessibleDescription == "Входящее письмо",
+                expectedParent.ToolTipText.Contains("Прочтение подтверждено") && tree.AccessibleDescription == "Входящее письмо · Не прочитано",
                 "Direction and confirmed reading should also have textual descriptions.");
             Require(reply.Visible && reply.Enabled && reply.Text.Contains(parent.Subject) && !reply.Text.Contains(first.Subject) &&
                 Controls<Label>(window).Any(label => label.Visible && label.Text == "Ответ на"),
@@ -192,20 +189,14 @@ internal static class ConversationWindowTests
         return !string.IsNullOrEmpty(description) && node.ToolTipText.StartsWith(description + " · ", StringComparison.Ordinal);
     }
 
-    private static void CheckDirectionColors(ImageList images, int incoming, int outgoing, int confirmed)
+    private static void CheckDirectionColors(ImageList images, int read, int unread, int outgoing, int confirmed)
     {
-        Func<Color, bool> blue = pixel => pixel.B - pixel.G >= 55;
+        Func<Color, bool> blue = pixel => pixel.B > pixel.G && pixel.B > pixel.R;
         Func<Color, bool> green = pixel => pixel.G - pixel.B >= 45 && pixel.G - pixel.R >= 45;
-        Color incomingInk = FindGlyphColor(images, incoming, pixel => pixel.G - pixel.R >= 55 &&
-            pixel.B - pixel.G >= 10 && pixel.B - pixel.G < 55);
-        Color outgoingInk = FindGlyphColor(images, outgoing, blue);
-        Require(!incomingInk.IsEmpty, "An incoming arrow should be cyan in both themes.");
-        Require(!outgoingInk.IsEmpty && !FindGlyphColor(images, confirmed, blue).IsEmpty,
-            "An outgoing arrow should remain blue when the letter is confirmed read.");
-        Require((RelativeLuminance(incomingInk) + 0.05) / (RelativeLuminance(outgoingInk) + 0.05) >= 2.25,
-            "The two directions should have visibly different luminance in both themes.");
+        Require(!FindGlyphColor(images, read, green).IsEmpty &&
+            !FindGlyphColor(images, unread, blue).IsEmpty, "Read and unread envelopes use distinct colors.");
         Require(FindGlyphColor(images, outgoing, green).IsEmpty && !FindGlyphColor(images, confirmed, green).IsEmpty,
-            "Only a confirmed outgoing letter should show a green checkmark.");
+            "Confirmed reading adds green checkmarks.");
     }
 
     private static Color SampleGlyph(ImageList images, int index, double x, double y)

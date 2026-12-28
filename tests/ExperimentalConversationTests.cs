@@ -57,8 +57,8 @@ internal static class ExperimentalConversationTests
                         "Ticker must direct the user to Launcher.");
                     tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Письма");
                     Application.DoEvents();
-                    var order = Descendants(settings).OfType<ListBox>().Single(b => b.AccessibleName == "Порядок полей в дереве переписки");
-                    Require(order.Visible == enabled, "Conversation field ordering must be hidden in normal mode.");
+                    Require(!Descendants(settings).OfType<ListBox>().Any(b => b.AccessibleName == "Порядок полей в дереве переписки"),
+                        "Tree order is edited by Office Tools Add-in in both modes.");
                 }
             }
             Environment.SetEnvironmentVariable(ExperimentalConversation.Variable, "0");

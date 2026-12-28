@@ -18,11 +18,12 @@ namespace OutlookMailTicker
         internal readonly bool ParentFromHeader;
         internal readonly OutlookMessageDirection Direction;
         internal readonly bool IsReadConfirmed;
+        internal readonly bool IsDeliveryConfirmed;
         internal readonly bool ParentInferred;
 
         internal OutlookConversationNode(int id, int? parentId, MailPreview message, bool isUnread,
             bool parentFromHeader = false, OutlookMessageDirection direction = OutlookMessageDirection.Unknown,
-            bool isReadConfirmed = false, bool parentInferred = false)
+            bool isReadConfirmed = false, bool parentInferred = false, bool isDeliveryConfirmed = false)
         {
             Id = id;
             ParentId = parentId;
@@ -31,6 +32,7 @@ namespace OutlookMailTicker
             ParentFromHeader = parentFromHeader;
             Direction = direction;
             IsReadConfirmed = isReadConfirmed;
+            IsDeliveryConfirmed = isDeliveryConfirmed;
             ParentInferred = parentInferred;
         }
     }
@@ -484,7 +486,7 @@ namespace OutlookMailTicker
                 foreach (ConversationMetadata details in tableEntries)
                 {
                     int nodeId;
-                    if ((includeReceipts || !OutlookReadReceipts.IsReadReceiptClass(details.MessageClass)) &&
+                    if ((includeReceipts || !OutlookReadReceipts.IsReceiptClass(details.MessageClass)) &&
                         !TryResolveTableEntry(details, out nodeId))
                         return true;
                 }
@@ -501,7 +503,7 @@ namespace OutlookMailTicker
                 var memberIds = new HashSet<int>();
                 foreach (ConversationMetadata details in tableEntries)
                 {
-                    if (OutlookReadReceipts.IsReadReceiptClass(details.MessageClass))
+                    if (OutlookReadReceipts.IsReceiptClass(details.MessageClass))
                         continue;
                     int nodeId;
                     if (!TryResolveTableEntry(details, out nodeId))
@@ -511,7 +513,7 @@ namespace OutlookMailTicker
                 if (!memberIds.Contains(selectedNode.Id))
                     return false;
                 foreach (OutlookConversationNode node in nodes)
-                    if (!OutlookReadReceipts.IsReadReceiptClass(node.Message.MessageClass) && !memberIds.Contains(node.Id))
+                    if (!OutlookReadReceipts.IsReceiptClass(node.Message.MessageClass) && !memberIds.Contains(node.Id))
                         return false;
                 return true;
             }
@@ -573,7 +575,7 @@ namespace OutlookMailTicker
                             string messageClass = ReadConversationText(row, "MessageClass");
                             if (string.IsNullOrWhiteSpace(storeId) || string.IsNullOrWhiteSpace(entryId))
                             {
-                                allRowsIdentified &= OutlookReadReceipts.IsReadReceiptClass(messageClass);
+                                allRowsIdentified &= OutlookReadReceipts.IsReceiptClass(messageClass);
                                 continue;
                             }
                             var key = OutlookReadResult.Key(storeId, entryId);
@@ -716,7 +718,7 @@ namespace OutlookMailTicker
                 nodeIds.Add(key, node.Id);
                 nodes.Add(node);
                 if (item != null && !parentId.HasValue &&
-                    !OutlookReadReceipts.IsReadReceiptClass(message.MessageClass))
+                    !OutlookReadReceipts.IsReceiptClass(message.MessageClass))
                 {
                     var parent = ReadOutlookParent(item);
                     if (parent != null)
@@ -735,7 +737,7 @@ namespace OutlookMailTicker
                     int nodeId;
                     if (TryResolveTableEntry(details, out nodeId))
                         continue;
-                    if (OutlookReadReceipts.IsReadReceiptClass(details.MessageClass))
+                    if (OutlookReadReceipts.IsReceiptClass(details.MessageClass))
                     {
                         // Fold only needs the message class and correlation fields for hidden receipts.
                         AddNode(null, new MailPreview
@@ -835,7 +837,7 @@ namespace OutlookMailTicker
                 {
                     token.ThrowIfCancellationRequested();
                     if (!string.Equals(details.StoreId, candidate.Message.StoreId, StringComparison.OrdinalIgnoreCase) ||
-                        OutlookReadReceipts.IsReadReceiptClass(candidate.Message.MessageClass))
+                        OutlookReadReceipts.IsReceiptClass(candidate.Message.MessageClass))
                         continue;
                     if (remainingAliasComparisons == 0)
                         return false;
@@ -899,7 +901,7 @@ namespace OutlookMailTicker
                 foreach (OutlookConversationNode node in nodes)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (OutlookReadReceipts.IsReadReceiptClass(node.Message.MessageClass))
+                    if (OutlookReadReceipts.IsReceiptClass(node.Message.MessageClass))
                         continue;
                     AddParentCandidate(parentsByMessageId, node.Message.InternetMessageId, node.Id);
                     AddParentCandidate(parentsByIndex, ReadRelationship(node).Index, node.Id);
@@ -921,7 +923,7 @@ namespace OutlookMailTicker
                 {
                     token.ThrowIfCancellationRequested();
                     OutlookConversationNode node = nodes[index];
-                    if (node.ParentId.HasValue || OutlookReadReceipts.IsReadReceiptClass(node.Message.MessageClass))
+                    if (node.ParentId.HasValue || OutlookReadReceipts.IsReceiptClass(node.Message.MessageClass))
                         continue;
 
                     ConversationRelationship relationship = ReadRelationship(node);
@@ -1045,7 +1047,7 @@ namespace OutlookMailTicker
             private void TryLinkParent(int nodeId, int parentId, bool fromHeader, bool inferred = false)
             {
                 OutlookConversationNode parent = nodes[parentId];
-                if (OutlookReadReceipts.IsReadReceiptClass(parent.Message.MessageClass) ||
+                if (OutlookReadReceipts.IsReceiptClass(parent.Message.MessageClass) ||
                     WouldCreateCycle(nodeId, parentId))
                     return;
                 OutlookConversationNode node = nodes[nodeId];
@@ -1422,7 +1424,7 @@ namespace OutlookMailTicker
                     foreach (OutlookConversationNode node in nodes)
                     {
                         if (node.Id == selectedNode.Id || node.Message.InternetMessageId != replyTo ||
-                            OutlookReadReceipts.IsReadReceiptClass(node.Message.MessageClass))
+                            OutlookReadReceipts.IsReceiptClass(node.Message.MessageClass))
                             continue;
                         if (node.Id == selectedNode.ParentId)
                         {

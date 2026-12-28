@@ -12,6 +12,7 @@ public static class OutlookPaneProtocolTests
     {
         RequestResponseRoundTrip();
         AttachmentVersionRoundTrip();
+        DeliveryReceiptRoundTrip();
         ConversationExportTests.Run();
         IndexedAttachmentRoundTrip();
         RejectInvalidFramesAndCycles();
@@ -21,6 +22,23 @@ public static class OutlookPaneProtocolTests
         WorkerRefusalHasExitCode();
         UserRequestedMessageActivation();
         Console.WriteLine("PASS Outlook pane framing, model and executable worker");
+    }
+
+    private static void DeliveryReceiptRoundTrip()
+    {
+        var node = new PaneMessage(1, null, "", "", "", "", "", DateTime.MinValue,
+            PaneDirection.Outgoing, false, false, false, false, ConversationMeetingStatus.None, true);
+        foreach (byte version in new[] { OutlookPaneProtocol.CurrentVersion,
+            OutlookPaneProtocol.ReceiptVersion, OutlookPaneProtocol.ReceiptAttachmentVersion })
+        using (var stream = new MemoryStream())
+        {
+            var snapshot = new PaneConversation("", new[] { node }, 1, null, PaneReplyStatus.None, false);
+            OutlookPaneProtocol.WriteConversation(stream, snapshot, version);
+            stream.Position = 0;
+            var result = OutlookPaneProtocol.ReadConversation(stream, version);
+            Require(result.Nodes[0].IsDeliveryConfirmed == (version >= OutlookPaneProtocol.ReceiptVersion) &&
+                !result.Nodes[0].IsReadConfirmed, "Only the receipt protocol carries delivery independently of reading.");
+        }
     }
 
     private static void AttachmentVersionRoundTrip()
@@ -114,7 +132,7 @@ public static class OutlookPaneProtocolTests
         using (var oversized = new MemoryStream(new byte[] { (byte)'Q', 1, 0xFF, 0xFF, 0xFF, 0x7F }))
             Reject(() => OutlookPaneProtocol.ReadRequest(oversized, out version));
 
-        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 5, 1, 0, 0, 0, 0 }))
+        using (var wrongVersion = new MemoryStream(new byte[] { (byte)'Q', 7, 1, 0, 0, 0, 0 }))
             Reject(() => OutlookPaneProtocol.ReadRequest(wrongVersion, out version));
 
         using (var stream = new MemoryStream())

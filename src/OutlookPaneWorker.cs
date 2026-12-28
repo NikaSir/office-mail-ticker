@@ -96,7 +96,7 @@ namespace OutlookMailTicker
                 PaneConversation response;
                 try
                 {
-                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 },(version==OutlookPaneProtocol.AttachmentVersion||version==OutlookPaneProtocol.IndexedAttachmentVersion)));
+                    response = ConvertConversation(read(new MailPreview { EntryId = request.Item1, StoreId = request.Item2 },(version==OutlookPaneProtocol.AttachmentVersion||OutlookPaneProtocol.HasIndexedAttachments(version))));
                 }
                 catch (Exception error)
                 {
@@ -132,7 +132,7 @@ namespace OutlookMailTicker
                 MailPreview mail = node.Message;
                 nodes[index] = new PaneMessage(node.Id, node.ParentId, mail.EntryId, mail.StoreId, mail.Sender,
                     mail.Subject, TickerFolder.DisplayName(mail.FolderName), mail.Received, (PaneDirection)node.Direction,
-                    node.IsUnread, node.IsReadConfirmed, node.ParentFromHeader, node.ParentInferred, mail.MeetingStatus);
+                    node.IsUnread, node.IsReadConfirmed, node.ParentFromHeader, node.ParentInferred, mail.MeetingStatus, node.IsDeliveryConfirmed);
             }
             return new PaneConversation(snapshot.PartialStatus, nodes, snapshot.SelectedId, snapshot.ReplyToId,
                 (PaneReplyStatus)snapshot.ReplyToStatus, snapshot.IsPartial) {Attachments=snapshot.Attachments,AttachmentsPartial=snapshot.AttachmentsPartial};

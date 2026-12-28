@@ -336,11 +336,11 @@ internal static class OutlookPaneControlTests
         var nodes = Array.CreateInstance(nodeType, 3);
         var date = new DateTime(2026, 12, 11, 12, 30, 0);
         nodes.SetValue(Create(nodeType, 2, 1, "BB", "CC", "Анна", "Второе письмо", "Входящие",
-            date.AddMinutes(10), Enum.Parse(direction, "Incoming"), true, false, true, false, notMeeting), 0);
+            date.AddMinutes(10), Enum.Parse(direction, "Incoming"), true, false, true, false, notMeeting, false), 0);
         nodes.SetValue(Create(nodeType, 1, null, "AA", "CC", "Олег", "Первое письмо", "Отправленные",
-            date, Enum.Parse(direction, "Outgoing"), false, true, false, false, notMeeting), 1);
+            date, Enum.Parse(direction, "Outgoing"), false, true, false, false, notMeeting, false), 1);
         nodes.SetValue(Create(nodeType, 3, 1, "DD", "CC", "Ирина", "Письмо из архива", "Архив",
-            date.AddMinutes(20), Enum.Parse(direction, "Unknown"), false, false, false, false, notMeeting), 2);
+            date.AddMinutes(20), Enum.Parse(direction, "Unknown"), false, false, false, false, notMeeting, false), 2);
         var type = assembly.GetType("OutlookMailTicker.PaneConversation", true);
         var replyStatus = assembly.GetType("OutlookMailTicker.PaneReplyStatus", true);
         return Create(type, status, nodes, 2, 1, Enum.Parse(replyStatus, "Confirmed"), partial);
@@ -408,7 +408,7 @@ internal static class OutlookPaneControlTests
         for (int i = 0; i < statuses.Length; i++)
             nodes.SetValue(Create(nodeType, i, i == 0 ? (int?)null : 0, "AA", "BB", "Ирина",
                 "Встреча", "Входящие", DateTime.MinValue, unknownDirection, false, false, false, false,
-                Enum.Parse(meetingType, statuses[i])), i);
+                Enum.Parse(meetingType, statuses[i]), false), i);
 
         var type = assembly.GetType("OutlookMailTicker.PaneConversation", true);
         object noReply = Enum.Parse(assembly.GetType("OutlookMailTicker.PaneReplyStatus", true), "None");
@@ -418,7 +418,7 @@ internal static class OutlookPaneControlTests
         TreeNode meeting = tree.Nodes[0];
         TreeNode accepted = meeting.Nodes[0];
         TreeNode declined = meeting.Nodes[1];
-        Require(tree.ImageList.Images.Count == 7 && meeting.ImageIndex == 4 && accepted.ImageIndex == 5 &&
+        Require(tree.ImageList.Images.Count == 9 && meeting.ImageIndex == 4 && accepted.ImageIndex == 5 &&
             accepted.SelectedImageIndex == 5 && declined.ImageIndex == 6 &&
             accepted.ToolTipText.Contains("Встреча принята") && declined.ToolTipText.Contains("Встреча отклонена"),
             "Invitations and both meeting responses need distinct calendar glyphs and readable tooltips.");

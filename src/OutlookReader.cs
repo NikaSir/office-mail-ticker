@@ -263,6 +263,13 @@ namespace OutlookMailTicker
 
         internal static bool HasNewUnread(MailPreview[] previous, MailPreview[] visible, DateTime scanStartedAt)
         {
+            bool urgent;
+            return HasNewUnread(previous, visible, scanStartedAt, out urgent);
+        }
+
+        internal static bool HasNewUnread(MailPreview[] previous, MailPreview[] visible, DateTime scanStartedAt, out bool urgent)
+        {
+            urgent = false;
             if (previous == null || visible == null)
                 return false;
 
@@ -274,7 +281,9 @@ namespace OutlookMailTicker
                 return false;
 
             var known = new HashSet<MailPreview>(previous);
-            return DistinctCopies(previous.Concat(recent)).Any(message => !known.Contains(message));
+            var arrivals = DistinctCopies(previous.Concat(recent)).Where(message => !known.Contains(message)).ToArray();
+            urgent = arrivals.Any(message => message.Importance == TickerImportance.High);
+            return arrivals.Length != 0;
         }
 
         private static IEnumerable<MailPreview> DistinctCopies(IEnumerable<MailPreview> messages)

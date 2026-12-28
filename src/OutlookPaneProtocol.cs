@@ -59,6 +59,7 @@ namespace OutlookMailTicker
         internal readonly PaneDirection Direction;
         internal readonly bool IsUnread;
         internal readonly bool IsReadConfirmed;
+        internal readonly bool IsDeliveryConfirmed;
         internal readonly bool ParentFromHeader;
         internal readonly bool ParentInferred;
         internal readonly ConversationMeetingStatus MeetingStatus;
@@ -66,7 +67,7 @@ namespace OutlookMailTicker
         internal PaneMessage(int id, int? parentId, string entryId, string storeId, string sender,
             string subject, string folder, DateTime date, PaneDirection direction, bool isUnread,
             bool isReadConfirmed, bool parentFromHeader, bool parentInferred,
-            ConversationMeetingStatus meetingStatus = ConversationMeetingStatus.None)
+            ConversationMeetingStatus meetingStatus = ConversationMeetingStatus.None, bool isDeliveryConfirmed = false)
         {
             Id = id;
             ParentId = parentId;
@@ -79,6 +80,7 @@ namespace OutlookMailTicker
             Direction = direction;
             IsUnread = isUnread;
             IsReadConfirmed = isReadConfirmed;
+            IsDeliveryConfirmed = isDeliveryConfirmed;
             ParentFromHeader = parentFromHeader;
             ParentInferred = parentInferred;
             MeetingStatus = meetingStatus;
@@ -93,6 +95,13 @@ namespace OutlookMailTicker
         internal const byte CurrentVersion = 2;
         internal const byte AttachmentVersion = 3;
         internal const byte IndexedAttachmentVersion = 4;
+        internal const byte ReceiptVersion = 5;
+        internal const byte ReceiptAttachmentVersion = 6;
+
+        internal static bool HasIndexedAttachments(byte version)
+        {
+            return version == IndexedAttachmentVersion || version == ReceiptAttachmentVersion;
+        }
         internal const int MaximumAttachments = 1024;
         private const byte Request = (byte)'Q';
         private const byte Response = (byte)'R';
@@ -152,7 +161,7 @@ namespace OutlookMailTicker
                     if (payload.Length > MaximumResponseLength)
                         throw InvalidFrame();
                 }
-                if ((version == AttachmentVersion || version == IndexedAttachmentVersion))
+                if ((version == AttachmentVersion || HasIndexedAttachments(version)))
                 {
                     if(conversation.Attachments.Length>MaximumAttachments)throw InvalidFrame();
                     writer.Write(conversation.AttachmentsPartial);
@@ -163,7 +172,7 @@ namespace OutlookMailTicker
                             (attachment.Hash.Length!=0 && (attachment.Hash.Length!=64 || !IsValidId(attachment.Hash)))) throw InvalidFrame();
                         writer.Write(attachment.NodeId); WriteString(writer,attachment.Name);
                         writer.Write(attachment.Size); WriteString(writer,attachment.Hash);
-                        if(version==IndexedAttachmentVersion){if(attachment.Index<1||attachment.Index>MaximumAttachments)throw InvalidFrame();writer.Write(attachment.Index);}
+                        if(HasIndexedAttachments(version)){if(attachment.Index<1||attachment.Index>MaximumAttachments)throw InvalidFrame();writer.Write(attachment.Index);}
                     }
                 }
                 if(payload.Length>MaximumResponseLength)throw InvalidFrame();
@@ -196,7 +205,7 @@ namespace OutlookMailTicker
                         nodes[index] = ReadNode(reader, version);
                     ValidateTree(nodes, selectedId, replyToId);
                     var result = new PaneConversation(status,nodes,selectedId,replyToId,(PaneReplyStatus)replyStatus,isPartial);
-                    if((version==AttachmentVersion || version==IndexedAttachmentVersion))
+                    if((version==AttachmentVersion || HasIndexedAttachments(version)))
                     {
                         result.AttachmentsPartial=ReadBoolean(reader);
                         int length=reader.ReadInt32();
@@ -209,8 +218,8 @@ namespace OutlookMailTicker
                             long size=reader.ReadInt64(); string hash=ReadString(reader,64);
                             if(!ids.Contains(nodeId)||size<0||String.IsNullOrEmpty(name)||
                                 (hash.Length!=0&&(hash.Length!=64||!IsValidId(hash))))throw InvalidFrame();
-                            int ordinal=version==IndexedAttachmentVersion?reader.ReadInt32():0;
-                            if(version==IndexedAttachmentVersion&&(ordinal<1||ordinal>MaximumAttachments))throw InvalidFrame();
+                            int ordinal=HasIndexedAttachments(version)?reader.ReadInt32():0;
+                            if(HasIndexedAttachments(version)&&(ordinal<1||ordinal>MaximumAttachments))throw InvalidFrame();
                             result.Attachments[i]=new PaneAttachment(nodeId,name,size,hash,ordinal);
                         }
                     }
@@ -244,6 +253,7 @@ namespace OutlookMailTicker
             writer.Write((byte)node.Direction);
             writer.Write(node.IsUnread);
             writer.Write(node.IsReadConfirmed);
+            if (version >= ReceiptVersion) writer.Write(node.IsDeliveryConfirmed);
             writer.Write(node.ParentFromHeader);
             writer.Write(node.ParentInferred);
             if (version >= CurrentVersion)
@@ -271,6 +281,7 @@ namespace OutlookMailTicker
                 throw InvalidFrame();
             bool isUnread = ReadBoolean(reader);
             bool isReadConfirmed = ReadBoolean(reader);
+            bool isDeliveryConfirmed = version >= ReceiptVersion && ReadBoolean(reader);
             bool parentFromHeader = ReadBoolean(reader);
             bool parentInferred = ReadBoolean(reader);
             int meetingStatus = version >= CurrentVersion ? reader.ReadByte() : (int)ConversationMeetingStatus.None;
@@ -278,7 +289,7 @@ namespace OutlookMailTicker
                 throw InvalidFrame();
             return new PaneMessage(id, parentId, entryId, storeId, sender, subject, folder, date,
                 (PaneDirection)direction, isUnread, isReadConfirmed, parentFromHeader, parentInferred,
-                (ConversationMeetingStatus)meetingStatus);
+                (ConversationMeetingStatus)meetingStatus, isDeliveryConfirmed);
         }
 
         private static bool ValidMeetingStatus(int value)
@@ -315,7 +326,8 @@ namespace OutlookMailTicker
 
         private static void WriteFrame(Stream output, byte type, byte version, MemoryStream payload)
         {
-            if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion && version != IndexedAttachmentVersion)
+            if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion && version != IndexedAttachmentVersion &&
+                    version != ReceiptVersion && version != ReceiptAttachmentVersion)
                 throw InvalidFrame();
             using (var writer = NewWriter(output))
             {
@@ -345,7 +357,8 @@ namespace OutlookMailTicker
                 if (first != type)
                     throw InvalidFrame();
                 version = reader.ReadByte();
-                if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion && version != IndexedAttachmentVersion)
+                if (version != LegacyVersion && version != CurrentVersion && version != AttachmentVersion && version != IndexedAttachmentVersion &&
+                    version != ReceiptVersion && version != ReceiptAttachmentVersion)
                     throw InvalidFrame();
                 int count = reader.ReadInt32();
                 if (count <= 0 || count > limit)

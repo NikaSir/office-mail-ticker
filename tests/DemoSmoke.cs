@@ -197,78 +197,88 @@ internal static class DemoSmoke
             UseShellExecute = false
         };
         launch.EnvironmentVariables["OFFICE_MAIL_TICKER_TEST_CONVERSATION"] = experimental ? "1" : "0";
-        using (Process demo = Process.Start(launch))
+        string token = Guid.NewGuid().ToString("N");
+        string prefix = @"Local\OfficeTools.Lifecycle.v2." + token;
+        using (var owner = Process.GetCurrentProcess())
+        using (var ready = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, prefix + ".Ready"))
+        using (var stop = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, prefix + ".Stop"))
         {
-            try
+            launch.EnvironmentVariables["OFFICE_TOOLS_LIFECYCLE_TOKEN"] = token;
+            launch.EnvironmentVariables["OFFICE_TOOLS_LAUNCHER_PID"] = owner.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            launch.EnvironmentVariables["OFFICE_TOOLS_LAUNCHER_START"] = owner.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            using (Process demo = Process.Start(launch))
             {
-                Require(demo.WaitForInputIdle(StartupTimeoutMilliseconds), "The packaged demo did not start its message loop.");
-                IntPtr ticker = WaitForVisibleWindow(demo, "Почта Outlook — демо");
-                WindowRectangle bounds;
-                Require(GetClientRect(ticker, out bounds) && bounds.Right > 0 && bounds.Bottom > 0,
-                    "The demo ticker has an empty client area.");
-                Require(MonitorFromWindow(ticker, 0) != IntPtr.Zero, "The demo ticker is outside the desktop.");
-
-                // Click in the client area without moving the desktop pointer or targeting another process.
-                var center = new IntPtr((bounds.Right / 2) | ((bounds.Bottom / 2) << 16));
-                Send(ticker, LeftButtonDown, LeftButton, center);
-                Send(ticker, LeftButtonUp, 0, center);
-                Send(ticker, LeftButtonDown, LeftButton, center);
-                Send(ticker, LeftButtonUp, 0, center);
-
-                IntPtr unread = WaitForVisibleWindow(demo, "Непрочитанные письма Outlook — демо");
-                Require(AreDpiAwarenessContextsEqual(new IntPtr(-4), GetWindowDpiAwarenessContext(unread)),
-                    "The unpacked demo unread window did not use per-monitor DPI V2.");
-                List<string> labels = ReadVisibleChildText(unread);
-                Require(labels.Contains("Демо · 4 письма"), "The demo list did not show four sample messages.");
-                Require(!labels.Contains("Открыть в Outlook"), "The demo list exposes the Outlook action.");
-                Require(OutlookIsStopped(), "Outlook started while using the packaged demo.");
-
-                WindowRectangle actualUnreadBounds;
-                Require(GetWindowRect(unread, out actualUnreadBounds), "Could not read the demo unread window bounds.");
-                if (expectedUnreadBounds.HasValue)
-                    Require(expectedUnreadBounds.Value.Equals(actualUnreadBounds),
-                        "The demo should restore the unread list bounds " + expectedUnreadBounds.Value +
-                        " after restarting, got " + actualUnreadBounds + ".");
-                else if (experimental)
-                    actualUnreadBounds = RepositionUnread(unread, actualUnreadBounds);
-
-                IntPtr showConversation = FindVisibleChild(unread, "Показать в дереве переписки");
-                if (!experimental)
-                    Require(showConversation == IntPtr.Zero, "Normal demo must not expose experimental conversation.");
-                else
+                try
                 {
-                    Require(showConversation != IntPtr.Zero, "The unpacked demo unread list does not expose the conversation action.");
-                    Send(showConversation, ButtonClick, 0, IntPtr.Zero);
-                    IntPtr conversation = WaitForVisibleWindow(demo, "Переписка Outlook — демо");
-                    List<string> treeLabels = ReadVisibleChildText(conversation);
-                    Require(treeLabels.Contains("Ответ на") &&
-                        treeLabels.Exists(label => label.StartsWith("Николай Волков ·", StringComparison.Ordinal)),
-                        "The unpacked demo conversation did not show the selected mail's reply target.");
-                    IntPtr showPreview = FindVisibleChild(conversation, "Быстрый просмотр");
-                    Require(showPreview != IntPtr.Zero, "The unpacked demo conversation does not offer a preview.");
-                    Send(showPreview, ButtonClick, 0, IntPtr.Zero);
-                    var elapsed = Stopwatch.StartNew();
-                    while (elapsed.ElapsedMilliseconds < MessageTimeoutMilliseconds &&
-                        !ReadVisibleChildText(conversation).Exists(label => label.Contains("Это демонстрационный текст письма.")))
-                        System.Threading.Thread.Sleep(20);
-                    Require(ReadVisibleChildText(conversation).Exists(label => label.Contains("Это демонстрационный текст письма.")),
-                        "The unpacked demo did not show the selected mail's plain-text preview.");
-                    Require(OutlookIsStopped(), "Outlook started when the demo conversation was opened.");
+                    Require(demo.WaitForInputIdle(StartupTimeoutMilliseconds), "The packaged demo did not start its message loop.");
+                    IntPtr ticker = WaitForVisibleWindow(demo, "Почта Outlook — демо");
+                    WindowRectangle bounds;
+                    Require(GetClientRect(ticker, out bounds) && bounds.Right > 0 && bounds.Bottom > 0,
+                        "The demo ticker has an empty client area.");
+                    Require(MonitorFromWindow(ticker, 0) != IntPtr.Zero, "The demo ticker is outside the desktop.");
+
+                    // Click in the client area without moving the desktop pointer or targeting another process.
+                    var center = new IntPtr((bounds.Right / 2) | ((bounds.Bottom / 2) << 16));
+                    Send(ticker, LeftButtonDown, LeftButton, center);
+                    Send(ticker, LeftButtonUp, 0, center);
+                    Send(ticker, LeftButtonDown, LeftButton, center);
+                    Send(ticker, LeftButtonUp, 0, center);
+
+                    IntPtr unread = WaitForVisibleWindow(demo, "Непрочитанные письма Outlook — демо");
+                    Require(AreDpiAwarenessContextsEqual(new IntPtr(-4), GetWindowDpiAwarenessContext(unread)),
+                        "The unpacked demo unread window did not use per-monitor DPI V2.");
+                    List<string> labels = ReadVisibleChildText(unread);
+                    Require(labels.Contains("Демо · 4 письма"), "The demo list did not show four sample messages.");
+                    Require(!labels.Contains("Открыть в Outlook"), "The demo list exposes the Outlook action.");
+                    Require(OutlookIsStopped(), "Outlook started while using the packaged demo.");
+
+                    WindowRectangle actualUnreadBounds;
+                    Require(GetWindowRect(unread, out actualUnreadBounds), "Could not read the demo unread window bounds.");
+                    if (expectedUnreadBounds.HasValue)
+                        Require(expectedUnreadBounds.Value.Equals(actualUnreadBounds),
+                            "The demo should restore the unread list bounds " + expectedUnreadBounds.Value +
+                            " after restarting, got " + actualUnreadBounds + ".");
+                    else if (experimental)
+                        actualUnreadBounds = RepositionUnread(unread, actualUnreadBounds);
+
+                    IntPtr showConversation = FindVisibleChild(unread, "Показать в дереве переписки");
+                    if (!experimental)
+                        Require(showConversation == IntPtr.Zero, "Normal demo must not expose experimental conversation.");
+                    else
+                    {
+                        Require(showConversation != IntPtr.Zero, "The unpacked demo unread list does not expose the conversation action.");
+                        Send(showConversation, ButtonClick, 0, IntPtr.Zero);
+                        IntPtr conversation = WaitForVisibleWindow(demo, "Переписка Outlook — демо");
+                        List<string> treeLabels = ReadVisibleChildText(conversation);
+                        Require(treeLabels.Contains("Ответ на") &&
+                            treeLabels.Exists(label => label.StartsWith("Николай Волков ·", StringComparison.Ordinal)),
+                            "The unpacked demo conversation did not show the selected mail's reply target.");
+                        IntPtr showPreview = FindVisibleChild(conversation, "Быстрый просмотр");
+                        Require(showPreview != IntPtr.Zero, "The unpacked demo conversation does not offer a preview.");
+                        Send(showPreview, ButtonClick, 0, IntPtr.Zero);
+                        var elapsed = Stopwatch.StartNew();
+                        while (elapsed.ElapsedMilliseconds < MessageTimeoutMilliseconds &&
+                            !ReadVisibleChildText(conversation).Exists(label => label.Contains("Это демонстрационный текст письма.")))
+                            System.Threading.Thread.Sleep(20);
+                        Require(ReadVisibleChildText(conversation).Exists(label => label.Contains("Это демонстрационный текст письма.")),
+                            "The unpacked demo did not show the selected mail's plain-text preview.");
+                        Require(OutlookIsStopped(), "Outlook started when the demo conversation was opened.");
+                    }
+
+                    Send(ticker, Close, 0, IntPtr.Zero);
+                    Require(demo.WaitForExit(ExitTimeoutMilliseconds), "The demo did not exit after its window closed.");
+                    Require(demo.ExitCode == 0, "The demo exited with code " + demo.ExitCode + ".");
+                    Require(OutlookIsStopped(), "Outlook started when the demo exited.");
+                    return actualUnreadBounds;
                 }
-
-                Send(ticker, Close, 0, IntPtr.Zero);
-                Require(demo.WaitForExit(ExitTimeoutMilliseconds), "The demo did not exit after its window closed.");
-                Require(demo.ExitCode == 0, "The demo exited with code " + demo.ExitCode + ".");
-                Require(OutlookIsStopped(), "Outlook started when the demo exited.");
-                return actualUnreadBounds;
-            }
-            finally
-            {
-                if (!demo.HasExited)
+                finally
                 {
-                    try { demo.Kill(); }
-                    catch (InvalidOperationException) { if (!demo.HasExited) throw; }
-                    demo.WaitForExit(ExitTimeoutMilliseconds);
+                    if (!demo.HasExited)
+                    {
+                        try { demo.Kill(); }
+                        catch (InvalidOperationException) { if (!demo.HasExited) throw; }
+                        demo.WaitForExit(ExitTimeoutMilliseconds);
+                    }
                 }
             }
         }

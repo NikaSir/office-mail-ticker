@@ -13,7 +13,7 @@ try {
     try {
         foreach ($name in 'OfficeMailTicker.exe', 'OfficeMailTicker.exe.config', 'OfficeMailTicker.Addin.dll',
             'OfficeMailTicker.integrity',
-            'vendor/one-c-office/OfficeLink_Outlook_Setup.exe', 'Demo.cmd', 'README.txt', 'LICENSE') {
+            'vendor/one-c-office/OfficeLink_Outlook_Setup.exe', 'README.txt', 'LICENSE') {
             $entry = $archive.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
             $entry.LastWriteTime = $BuildTimestamp
             $inputFile = [System.IO.File]::OpenRead((Join-Path $SourceDirectory $name))
